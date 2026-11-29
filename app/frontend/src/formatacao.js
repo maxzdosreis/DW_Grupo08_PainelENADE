@@ -23,6 +23,18 @@ export function rotuloOrigem(origem) {
   return { texto: VAZIO, tipo: 'neutro' }
 }
 
+export function descreverDiferenca(diferenca) {
+  if (!ehNumero(diferenca)) return null
+  const n = Number(diferenca)
+  if (n === 0) {
+    return 'Formação Geral e Componente Específico têm a mesma nota nesta edição.'
+  }
+
+  const pontos = formatarDecimal(Math.abs(n), 1)
+  const sentido = n > 0 ? 'acima' : 'abaixo'
+  return `A Formação Geral está ${pontos} pontos ${sentido} do Componente Específico nesta edição.`
+}
+
 export function descreverVariacaoFaixa(variacao) {
   if (!ehNumero(variacao)) return null
   const n = Number(variacao)

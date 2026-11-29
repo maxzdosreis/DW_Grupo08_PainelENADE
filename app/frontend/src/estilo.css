@@ -218,6 +218,56 @@ body {
   color: #495057;
 }
 
+.card-desempenho {
+  border: 0;
+  border-top: 3px solid var(--amarelo);
+}
+
+.linha-desempenho + .linha-desempenho {
+  margin-top: 1rem;
+}
+
+.valor-desempenho {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--azul);
+}
+
+.barra-desempenho {
+  height: 12px;
+  border-radius: 6px;
+}
+
+.barra-desempenho .progress-bar {
+  border-radius: 6px;
+}
+
+.barra-desempenho .barra-desempenho--fg {
+  background-color: #18794e;
+}
+
+.barra-desempenho .barra-desempenho--ce {
+  background-color: #0b4a82;
+}
+
+.leitura-grupo {
+  margin-top: 1.25rem;
+  padding: 0.75rem 1rem;
+  background: #eef3f8;
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+  color: #3b4857;
+}
+
+.leitura-grupo-titulo {
+  margin-bottom: 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5b6877;
+}
+
 @media (max-width: 480px) {
   .cartao-login .card-body {
     padding: 1.5rem !important;
