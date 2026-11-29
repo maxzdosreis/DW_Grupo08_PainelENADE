@@ -268,6 +268,73 @@ body {
   color: #5b6877;
 }
 
+.card-sintese {
+  border: 0;
+  border-top: 3px solid var(--amarelo);
+}
+
+.bloco-sintese {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--cor-bloco);
+  border-radius: 0.5rem;
+  background: var(--fundo-bloco);
+  overflow-wrap: anywhere;
+}
+
+.bloco-sintese + .bloco-sintese {
+  margin-top: 0.75rem;
+}
+
+.bloco-sintese--forte {
+  --fundo-bloco: #e2f4ea;
+  --cor-bloco: #18794e;
+}
+
+.bloco-sintese--atencao {
+  --fundo-bloco: #fff1d6;
+  --cor-bloco: #f2b705;
+}
+
+.icone-sintese {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.bloco-sintese--forte .icone-sintese {
+  background: #18794e;
+  color: #fff;
+}
+
+.bloco-sintese--atencao .icone-sintese {
+  background: #f2b705;
+  color: #3d2e00;
+}
+
+.bloco-sintese-conteudo {
+  min-width: 0;
+}
+
+.sintese-vazio {
+  color: #6c757d;
+}
+
+.sintese-rodape {
+  margin-top: 1rem;
+  font-size: 0.75rem;
+  color: #6c757d;
+}
+
 @media (max-width: 480px) {
   .cartao-login .card-body {
     padding: 1.5rem !important;
