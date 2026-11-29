@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { buscarHistorico, buscarResultado, listarOfertas, logout } from '../api.js'
 import CardsIndicadores from './CardsIndicadores.jsx'
 import Filtros from './Filtros.jsx'
+import TabelaHistorico from './TabelaHistorico.jsx'
 
 const ERRO_REDE = 'Não foi possível conectar ao servidor.'
 
@@ -214,7 +215,16 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
         )}
 
         {tela === 'pronto' && dados && (
-          <section className="card shadow-sm" aria-live="polite">
+          <TabelaHistorico
+            historico={dados.historico.historico}
+            serieLimitada={dados.historico.serie_limitada}
+            mensagem={dados.historico.mensagem}
+            anoSelecionado={aplicado?.ano}
+          />
+        )}
+
+        {tela === 'pronto' && dados && (
+          <section className="card shadow-sm mt-4" aria-live="polite">
             <div className="card-body">
               <h2 className="h6 text-uppercase text-secondary">Dados carregados (temporário)</h2>
               <dl className="row mb-0">
@@ -222,17 +232,16 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
                 <dd className="col-sm-8">{dados.resultado.oferta.rotulo}</dd>
 
                 <dt className="col-sm-4">Edição</dt>
-                <dd className="col-sm-8">{aplicado?.ano ?? '—'}</dd>
+                <dd className={`col-sm-8${dados.resultado.mensagem ? '' : ' mb-0'}`}>
+                  {aplicado?.ano ?? '—'}
+                </dd>
 
                 {dados.resultado.mensagem && (
                   <>
                     <dt className="col-sm-4">Mensagem da API</dt>
-                    <dd className="col-sm-8">{dados.resultado.mensagem}</dd>
+                    <dd className="col-sm-8 mb-0">{dados.resultado.mensagem}</dd>
                   </>
                 )}
-
-                <dt className="col-sm-4">Edições no histórico</dt>
-                <dd className="col-sm-8 mb-0">{dados.historico.historico.length}</dd>
               </dl>
             </div>
           </section>
