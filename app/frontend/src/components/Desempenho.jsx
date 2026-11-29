@@ -7,6 +7,7 @@ function larguraDaNota(valor) {
 
 function LinhaNota({ nome, valor, variante }) {
   const largura = larguraDaNota(valor)
+  const semNota = formatarDecimal(valor, 1) === '—'
 
   return (
     <div className="linha-desempenho">
@@ -18,7 +19,8 @@ function LinhaNota({ nome, valor, variante }) {
         <div
           className={`progress-bar barra-desempenho--${variante}`}
           role="progressbar"
-          aria-valuenow={largura}
+          aria-valuenow={semNota ? undefined : largura}
+          aria-valuetext={semNota ? 'Nota indisponível' : undefined}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-label={nome}
