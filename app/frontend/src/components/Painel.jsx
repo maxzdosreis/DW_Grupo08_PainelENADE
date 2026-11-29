@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { buscarHistorico, buscarResultado, listarOfertas, logout } from '../api.js'
 import CardsIndicadores from './CardsIndicadores.jsx'
 import Desempenho from './Desempenho.jsx'
+import EstadoSemDados from './EstadoSemDados.jsx'
 import Filtros from './Filtros.jsx'
 import Sintese from './Sintese.jsx'
 import TabelaHistorico from './TabelaHistorico.jsx'
@@ -43,36 +44,51 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
     const numero = ++consultaAtual.current
     setConsultando(true)
     setErro('')
+    setDados(null)
 
+    const semEdicoes = ano === null || ano === undefined
     const [resultado, historico] = await Promise.all([
-      buscarResultado(ofertaId, ano),
+      semEdicoes ? null : buscarResultado(ofertaId, ano),
       buscarHistorico(ofertaId),
     ])
 
     if (!montado.current || numero !== consultaAtual.current) return
 
-    if (resultado.status === 401 || historico.status === 401) {
+    if ((resultado && resultado.status === 401) || historico.status === 401) {
       onSessaoExpirada()
       return
     }
 
     setConsultando(false)
 
-    if (!resultado.ok || !historico.ok) {
-      const falha = !resultado.ok ? resultado : historico
+    const falha = [resultado, historico].find((r) => r && !r.ok)
+    if (falha) {
       setErro(falha.dados.erro || ERRO_REDE)
       setErroInicial(false)
       setTela('erro')
       return
     }
 
+    const resultadoFinal = resultado
+      ? resultado.dados
+      : {
+          ok: true,
+          oferta: null,
+          ano: null,
+          resultado: null,
+          anterior: null,
+          mensagem: historico.dados.mensagem || 'Sem dados para esta oferta.',
+        }
+
     const oferta = listaOfertas.find((o) => o.id === ofertaId)
     setAplicado({
       ofertaId,
-      ano,
-      rotulo: oferta ? oferta.rotulo : resultado.dados.oferta.rotulo,
+      ano: semEdicoes ? null : ano,
+      rotulo: oferta
+        ? oferta.rotulo
+        : (resultadoFinal.oferta?.rotulo ?? historico.dados.oferta?.rotulo ?? ''),
     })
-    setDados({ resultado: resultado.dados, historico: historico.dados })
+    setDados({ resultado: resultadoFinal, historico: historico.dados })
     setTela('pronto')
   }
 
@@ -149,6 +165,9 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
   }
 
   const res = dados?.resultado.resultado
+  const exibirDados = tela === 'pronto' && !consultando && dados
+  const linhasHistorico = dados?.historico.historico
+  const temHistorico = Array.isArray(linhasHistorico) && linhasHistorico.length > 0
 
   return (
     <div className="pagina-painel">
@@ -188,7 +207,7 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
           </div>
         )}
 
-        {tela === 'erro' && (
+        {tela === 'erro' && !consultando && (
           <div
             className="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2"
             role="alert"
@@ -212,11 +231,26 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
           />
         )}
 
-        {tela === 'pronto' && res && (
+        {consultando && tela !== 'carregando' && (
+          <div className="d-flex align-items-center gap-2 py-5 justify-content-center">
+            <div className="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true" />
+            <span>Carregando...</span>
+          </div>
+        )}
+
+        {exibirDados && !res && (
+          <EstadoSemDados
+            rotuloOferta={aplicado?.rotulo ?? ''}
+            ano={aplicado?.ano ?? null}
+            mensagem={dados.resultado.mensagem}
+          />
+        )}
+
+        {exibirDados && res && (
           <CardsIndicadores resultado={res} anterior={dados.resultado.anterior} />
         )}
 
-        {tela === 'pronto' && res && (
+        {exibirDados && res && (
           <div className="row g-3 mb-4">
             <div className="col-12 col-lg-6">
               <Desempenho resultado={res} ano={aplicado?.ano} />
@@ -227,37 +261,13 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
           </div>
         )}
 
-        {tela === 'pronto' && dados && (
+        {exibirDados && (temHistorico || res) && (
           <TabelaHistorico
             historico={dados.historico.historico}
             serieLimitada={dados.historico.serie_limitada}
             mensagem={dados.historico.mensagem}
             anoSelecionado={aplicado?.ano}
           />
-        )}
-
-        {tela === 'pronto' && dados && (
-          <section className="card shadow-sm mt-4" aria-live="polite">
-            <div className="card-body">
-              <h2 className="h6 text-uppercase text-secondary">Dados carregados (temporário)</h2>
-              <dl className="row mb-0">
-                <dt className="col-sm-4">Oferta</dt>
-                <dd className="col-sm-8">{dados.resultado.oferta.rotulo}</dd>
-
-                <dt className="col-sm-4">Edição</dt>
-                <dd className={`col-sm-8${dados.resultado.mensagem ? '' : ' mb-0'}`}>
-                  {aplicado?.ano ?? '—'}
-                </dd>
-
-                {dados.resultado.mensagem && (
-                  <>
-                    <dt className="col-sm-4">Mensagem da API</dt>
-                    <dd className="col-sm-8 mb-0">{dados.resultado.mensagem}</dd>
-                  </>
-                )}
-              </dl>
-            </div>
-          </section>
         )}
       </main>
     </div>
