@@ -60,6 +60,21 @@ body {
   background: var(--azul);
   color: #fff;
   border-bottom: 3px solid var(--amarelo);
+  flex-wrap: wrap;
+}
+
+.subtitulo-topo {
+  opacity: 0.85;
+}
+
+.card-filtros {
+  border: 0;
+  border-top: 3px solid var(--amarelo);
+}
+
+.form-select:focus {
+  border-color: var(--azul);
+  box-shadow: 0 0 0 0.2rem rgba(11, 58, 107, 0.2);
 }
 
 @media (max-width: 480px) {
