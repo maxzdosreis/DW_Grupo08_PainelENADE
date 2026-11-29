@@ -169,6 +169,52 @@ body {
 
 .badge-variacao--neutro {
   background: #e9ecef;
+  color: #5c8bb9;
+}
+
+.card-historico {
+  border: 0;
+  border-top: 3px solid var(--amarelo);
+}
+
+.tabela-historico th,
+.tabela-historico td {
+  white-space: nowrap;
+}
+
+.tabela-historico .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabela-historico tr.linha-aplicada > * {
+  --bs-table-bg-state: #dbeafe;
+  --bs-table-bg-type: #dbeafe;
+  background-color: #dbeafe;
+  font-weight: 700;
+}
+
+.badge-origem {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge-origem--oficial {
+  background: #dff3e8;
+  color: #146c43;
+}
+
+.badge-origem--simulado {
+  background: #fff1c2;
+  color: #7a5400;
+}
+
+.badge-origem--neutro {
+  background: #e9ecef;
   color: #495057;
 }
 

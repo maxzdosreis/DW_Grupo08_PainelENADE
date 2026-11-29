@@ -17,6 +17,12 @@ export function formatarPercentual(valor) {
   return `${formatarDecimal(valor, 1)}%`
 }
 
+export function rotuloOrigem(origem) {
+  if (origem === 'OFICIAL_INEP') return { texto: 'Oficial (Inep)', tipo: 'oficial' }
+  if (origem === 'SIMULADO_DIDATICO') return { texto: 'Simulado (didático)', tipo: 'simulado' }
+  return { texto: VAZIO, tipo: 'neutro' }
+}
+
 export function descreverVariacaoFaixa(variacao) {
   if (!ehNumero(variacao)) return null
   const n = Number(variacao)
