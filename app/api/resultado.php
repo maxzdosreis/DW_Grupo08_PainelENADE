@@ -101,6 +101,7 @@ if (!$r) {
         'oferta' => $oferta,
         'ano' => $ano,
         'resultado' => null,
+        'anterior' => null,
         'mensagem' => 'Sem dados para esta oferta/edição.',
     ]);
     exit;
@@ -161,4 +162,5 @@ responder_json([
     'ano' => (int) $r['ano'],
     'resultado' => $resultado,
     'anterior' => $anterior,
+    'mensagem' => null,
 ]);
