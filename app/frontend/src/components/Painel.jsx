@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { buscarHistorico, buscarResultado, listarOfertas, logout } from '../api.js'
 import CardsIndicadores from './CardsIndicadores.jsx'
+import Desempenho from './Desempenho.jsx'
 import Filtros from './Filtros.jsx'
 import TabelaHistorico from './TabelaHistorico.jsx'
 
@@ -212,6 +213,14 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
 
         {tela === 'pronto' && res && (
           <CardsIndicadores resultado={res} anterior={dados.resultado.anterior} />
+        )}
+
+        {tela === 'pronto' && res && (
+          <div className="row g-3 mb-4">
+            <div className="col-12 col-lg-6">
+              <Desempenho resultado={res} ano={aplicado?.ano} />
+            </div>
+          </div>
         )}
 
         {tela === 'pronto' && dados && (
