@@ -100,6 +100,7 @@ require $argv[1] . '/app/config/config.php';
 $pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET,
     DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $remover = function () use ($pdo) {
+    $pdo->exec("DELETE FROM acao WHERE oferta_id IN (SELECT id FROM oferta WHERE codigo IN ('TMP_T11A','TMP_T11B'))");
     $pdo->exec("DELETE FROM resultado WHERE oferta_id IN (SELECT id FROM oferta WHERE codigo IN ('TMP_T11A','TMP_T11B'))");
     $pdo->exec("DELETE FROM oferta WHERE codigo IN ('TMP_T11A','TMP_T11B')");
 };
@@ -111,6 +112,14 @@ if ($argv[2] === 'inserir') {
     $pdo->exec("INSERT INTO resultado (oferta_id, ano, inscritos, participantes, nota_formacao_geral,
         nota_componente_especifico, conceito_continuo, conceito_faixa, origem_dado)
         SELECT id, 2022, 10, 8, 50.5, 40.25, 2.5, '3', 'SIMULADO_DIDATICO' FROM oferta WHERE codigo = 'TMP_T11A'");
+    $pdo->exec("INSERT INTO acao (oferta_id, titulo, descricao, situacao, responsavel, prazo,
+        anexo_nome_original, anexo_arquivo)
+        SELECT id, 'TMP anexo inexistente', 'teste', 'Planejada', 'Teste', '2030-01-01', 'a.pdf', 'nao_existe_tmp.pdf'
+        FROM oferta WHERE codigo = 'TMP_T11A'");
+    $pdo->exec("INSERT INTO acao (oferta_id, titulo, descricao, situacao, responsavel, prazo,
+        anexo_nome_original, anexo_arquivo)
+        SELECT id, 'TMP anexo com barras', 'teste', 'Planejada', 'Teste', '2030-01-02', 'x.pdf', '../x.pdf'
+        FROM oferta WHERE codigo = 'TMP_T11A'");
     $ids = $pdo->query("SELECT codigo, id FROM oferta WHERE codigo IN ('TMP_T11A','TMP_T11B') ORDER BY codigo")
         ->fetchAll(PDO::FETCH_KEY_PAIR);
     echo $ids['TMP_T11A'] . ' ' . $ids['TMP_T11B'];
@@ -135,6 +144,8 @@ req GET /api/ofertas.php;   confere "ofertas sem sessão -> 401" 401 "$CODE"
 req GET /api/resultado.php?oferta_id=1; confere "resultado sem sessão -> 401" 401 "$CODE"
 req GET /api/historico.php?oferta_id=1; confere "historico sem sessão -> 401" 401 "$CODE"
 req GET /api/me.php;        confere "me sem sessão -> 401" 401 "$CODE"
+req GET "/api/acoes.php?oferta_id=1"; confere "acoes ?oferta_id sem sessão -> 401" 401 "$CODE"
+req GET "/api/acoes.php?id=1";        confere "acoes ?id sem sessão -> 401" 401 "$CODE"
 req POST /api/login.php -H 'Content-Type: application/json' -d '{"login":"demo","senha":"errada"}'
 confere "login com senha errada -> 401" 401 "$CODE"
 req POST /api/login.php -H 'Content-Type: application/json' -d '{"login":"demo","senha":"demo123"}'
@@ -208,6 +219,59 @@ req GET "/api/historico.php?oferta_id=abc"; confere "historico oferta_id=abc -> 
 req GET "/api/historico.php";               confere "historico sem oferta_id -> 422" 422 "$CODE"
 req POST "/api/historico.php?oferta_id=$ID07"; confere "POST historico -> 405" 405 "$CODE"
 req POST "/api/ofertas.php";                confere "POST ofertas -> 405" 405 "$CODE"
+
+# ---------- f) acoes (T19) ----------
+echo "-- f) acoes --"
+req GET "/api/acoes.php?oferta_id=$ID07"
+confere "acoes O07 -> 200" 200 "$CODE"
+campo "acoes O07: ok:true" 'd["ok"]' true
+campo "acoes O07: oferta codigo O07" 'd["oferta"]["codigo"]' '"O07"'
+campo "acoes O07: rótulo" 'd["oferta"]["rotulo"]' '"Direito · Bacharelado · Presencial"'
+campo "acoes O07: total 2" 'd["total"]' 2
+campo "acoes O07: total bate com a lista" 'len(d["acoes"])==d["total"]' true
+campo "acoes O07: ordem por prazo (2026-11-30, 2027-03-20)" '[a["prazo"] for a in d["acoes"]]' '["2026-11-30", "2027-03-20"]'
+campo "acoes O07: tipos de id e oferta_id" '[type(d["acoes"][0]["id"]).__name__, d["acoes"][0]["oferta_id"]==d["oferta"]["id"]]' '["int", true]'
+campo "acoes O07: situação da 1ª" 'd["acoes"][0]["situacao"]' '"Em andamento"'
+campo "acoes O07: 1ª com anexo plano.pdf" 'd["acoes"][0]["anexo"]["nome_original"]' '"plano.pdf"'
+campo "acoes O07: anexo existe:true" 'd["acoes"][0]["anexo"]["existe"]' true
+campo "acoes O07: anexo url" 'd["acoes"][0]["anexo"]["url"]' '"uploads/demo_plano_acao.pdf"'
+campo "acoes O07: 2ª sem anexo (null)" 'd["acoes"][1]["anexo"]' null
+campo "acoes O07: sem campos extras da oferta na ação" '"oferta" in d["acoes"][0]' false
+ACAO_COM_ANEXO="$(val 'd["acoes"][0]["id"]')"
+ACAO_SEM_ANEXO="$(val 'd["acoes"][1]["id"]')"
+URL_ANEXO="$(val 'd["acoes"][0]["anexo"]["url"]' | tr -d '"')"
+CODE_ANEXO="$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "$URL/$URL_ANEXO")"
+confere "arquivo do anexo é servido pela url relativa -> 200" 200 "$CODE_ANEXO"
+req GET "/api/acoes.php?oferta_id=$ID35"
+confere "acoes O35 -> 200" 200 "$CODE"
+campo "acoes O35: total 1" 'd["total"]' 1
+campo "acoes O35: situação Concluída" 'd["acoes"][0]["situacao"]' '"Concluída"'
+campo "acoes O35: anexo existe:true" 'd["acoes"][0]["anexo"]["existe"]' true
+campo "acoes O35: anexo url" 'd["acoes"][0]["anexo"]["url"]' '"uploads/demo_registro_oficina.png"'
+req GET "/api/acoes.php?id=$ACAO_COM_ANEXO"
+confere "acao com anexo -> 200" 200 "$CODE"
+campo "acao com anexo: id" 'd["acao"]["id"]' "$ACAO_COM_ANEXO"
+campo "acao com anexo: oferta embutida" '[d["acao"]["oferta"]["codigo"], d["acao"]["oferta"]["id"]==d["acao"]["oferta_id"]]' '["O07", true]'
+campo "acao com anexo: arquivo" 'd["acao"]["anexo"]["arquivo"]' '"demo_plano_acao.pdf"'
+campo "acao com anexo: chaves" 'sorted(d["acao"].keys())' '["anexo", "criado_em", "descricao", "id", "oferta", "oferta_id", "prazo", "responsavel", "situacao", "titulo"]'
+req GET "/api/acoes.php?id=$ACAO_SEM_ANEXO"
+confere "acao sem anexo -> 200" 200 "$CODE"
+campo "acao sem anexo: anexo null" 'd["acao"]["anexo"]' null
+campo "acao sem anexo: oferta embutida" 'd["acao"]["oferta"]["codigo"]' '"O07"'
+req GET "/api/acoes.php?id=$ACAO_SEM_ANEXO&oferta_id=$ID35"
+campo "id tem prioridade sobre oferta_id" 'd["acao"]["id"]' "$ACAO_SEM_ANEXO"
+req GET "/api/acoes.php?id=9999";          confere "acoes ?id=9999 -> 404" 404 "$CODE"
+campo "acoes ?id=9999: mensagem" 'd["erro"]' '"Ação não encontrada."'
+req GET "/api/acoes.php?oferta_id=999";    confere "acoes ?oferta_id=999 -> 404" 404 "$CODE"
+campo "acoes ?oferta_id=999: mensagem" 'd["erro"]' '"Oferta não encontrada."'
+req GET "/api/acoes.php";                  confere "acoes sem parâmetros -> 422" 422 "$CODE"
+campo "acoes sem parâmetros: mensagem" 'd["erro"]' '"Informe oferta_id ou id."'
+req GET "/api/acoes.php?id=abc";           confere "acoes ?id=abc -> 422" 422 "$CODE"
+campo "acoes ?id=abc: mensagem" 'd["erro"]' '"Parâmetro inválido."'
+req GET "/api/acoes.php?oferta_id=0";      confere "acoes ?oferta_id=0 -> 422" 422 "$CODE"
+req GET "/api/acoes.php?oferta_id=abc";    confere "acoes ?oferta_id=abc -> 422" 422 "$CODE"
+req POST "/api/acoes.php?oferta_id=$ID07"; confere "POST acoes -> 405" 405 "$CODE"
+campo "POST acoes: mensagem" 'd["erro"]' '"Método não permitido."'
 
 # ---------- e) comparação com o CSV ----------
 if [ -n "$CSV" ] && [ -r "$CSV" ]; then
@@ -304,6 +368,15 @@ if [ $EXTRAS -eq 1 ]; then
     req GET "/api/resultado.php?oferta_id=$IDA&ano=2021"
     campo "1 edição, outro ano: resultado null" 'd["resultado"]' null
     campo "1 edição, outro ano: mensagem" 'd["mensagem"]' "$MSG_RES"
+    # ações com anexo inexistente e com "../" no nome armazenado (T19)
+    req GET "/api/acoes.php?oferta_id=$IDA"
+    confere "acoes da oferta temporária -> 200" 200 "$CODE"
+    campo "acoes temporárias: total 2" 'd["total"]' 2
+    campo "anexo inexistente: existe:false" '[a["anexo"]["existe"] for a in d["acoes"] if a["titulo"]=="TMP anexo inexistente"]' '[false]'
+    campo "anexo inexistente: url" '[a["anexo"]["url"] for a in d["acoes"] if a["titulo"]=="TMP anexo inexistente"]' '["uploads/nao_existe_tmp.pdf"]'
+    campo "anexo com ../: url só com o nome base" '[a["anexo"]["url"] for a in d["acoes"] if a["titulo"]=="TMP anexo com barras"]' '["uploads/x.pdf"]'
+    campo "anexo com ../: arquivo sem barras nem .." '[a["anexo"]["arquivo"] for a in d["acoes"] if a["titulo"]=="TMP anexo com barras"]' '["x.pdf"]'
+    campo "anexo com ../: existe:false" '[a["anexo"]["existe"] for a in d["acoes"] if a["titulo"]=="TMP anexo com barras"]' '[false]'
     req POST /api/logout.php
 fi
 
