@@ -77,6 +77,101 @@ body {
   box-shadow: 0 0 0 0.2rem rgba(11, 58, 107, 0.2);
 }
 
+.card-indicador {
+  border: 0;
+  border-left: 5px solid var(--cor-faixa, var(--azul));
+}
+
+.card-indicador--amarelo {
+  --cor-faixa: #f2b705;
+}
+
+.card-indicador--azul {
+  --cor-faixa: #0b4a82;
+}
+
+.card-indicador--verde {
+  --cor-faixa: #18794e;
+}
+
+.indicador-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.indicador-rotulo {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5b6877;
+}
+
+.indicador-valor {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--azul);
+}
+
+.indicador-unidade {
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: #5b6877;
+}
+
+.indicador-legenda {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: #5b6877;
+}
+
+.indicador-barra {
+  margin-top: 0.6rem;
+}
+
+.indicador-barra .progress-bar {
+  background-color: #18794e;
+}
+
+.estrelas {
+  font-size: 1.25rem;
+  letter-spacing: 0.1em;
+  color: var(--amarelo);
+}
+
+.badge-variacao {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge-variacao--positivo {
+  background: #dff3e8;
+  color: #146c43;
+}
+
+.badge-variacao--negativo {
+  background: #fbe1e1;
+  color: #b02a37;
+}
+
+.badge-variacao--neutro {
+  background: #e9ecef;
+  color: #495057;
+}
+
 @media (max-width: 480px) {
   .cartao-login .card-body {
     padding: 1.5rem !important;

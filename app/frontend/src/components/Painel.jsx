@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { buscarHistorico, buscarResultado, listarOfertas, logout } from '../api.js'
+import CardsIndicadores from './CardsIndicadores.jsx'
 import Filtros from './Filtros.jsx'
 
 const ERRO_REDE = 'Não foi possível conectar ao servidor.'
@@ -145,8 +146,6 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
   }
 
   const res = dados?.resultado.resultado
-  const participacao =
-    res && res.participacao !== null ? `${String(res.participacao).replace('.', ',')}%` : '—'
 
   return (
     <div className="pagina-painel">
@@ -210,6 +209,10 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
           />
         )}
 
+        {tela === 'pronto' && res && (
+          <CardsIndicadores resultado={res} anterior={dados.resultado.anterior} />
+        )}
+
         {tela === 'pronto' && dados && (
           <section className="card shadow-sm" aria-live="polite">
             <div className="card-body">
@@ -220,12 +223,6 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
 
                 <dt className="col-sm-4">Edição</dt>
                 <dd className="col-sm-8">{aplicado?.ano ?? '—'}</dd>
-
-                <dt className="col-sm-4">Conceito ENADE (faixa)</dt>
-                <dd className="col-sm-8">{res?.conceito_faixa ?? '—'}</dd>
-
-                <dt className="col-sm-4">Participação</dt>
-                <dd className="col-sm-8">{participacao}</dd>
 
                 {dados.resultado.mensagem && (
                   <>
