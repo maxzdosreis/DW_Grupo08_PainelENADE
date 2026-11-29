@@ -1,3 +1,5 @@
+import { rotuloEdicao } from '../formatacao.js'
+
 export default function Filtros({
   ofertas,
   selecionado,
@@ -48,7 +50,7 @@ export default function Filtros({
                 <option value="">Sem edições disponíveis</option>
               ) : (
                 edicoes.map((e) => (
-                  <option key={e.ano} value={e.ano}>{e.ano}</option>
+                  <option key={e.ano} value={e.ano}>{rotuloEdicao(e)}</option>
                 ))
               )}
             </select>

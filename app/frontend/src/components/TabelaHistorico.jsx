@@ -1,4 +1,5 @@
-import { formatarDecimal, formatarPercentual, rotuloOrigem } from '../formatacao.js'
+import { descreverComposicao, formatarDecimal, formatarPercentual } from '../formatacao.js'
+import OrigemBadge from './OrigemBadge.jsx'
 
 const VAZIO = '—'
 const MSG_SERIE_LIMITADA =
@@ -14,8 +15,15 @@ function formatarFaixa(faixa) {
   return faixa === null || faixa === undefined || faixa === '' ? VAZIO : String(faixa)
 }
 
-export default function TabelaHistorico({ historico, serieLimitada, mensagem, anoSelecionado }) {
+export default function TabelaHistorico({
+  historico,
+  serieLimitada,
+  mensagem,
+  anoSelecionado,
+  resumo,
+}) {
   const lista = Array.isArray(historico) ? historico : []
+  const subtitulo = descreverComposicao(resumo) ?? 'Todas as edições disponíveis'
 
   const linhas = [...lista].reverse()
 
@@ -23,7 +31,7 @@ export default function TabelaHistorico({ historico, serieLimitada, mensagem, an
     <section className="card shadow-sm mt-4 card-historico">
       <div className="card-body">
         <h2 className="h6 mb-0">Histórico da oferta</h2>
-        <p className="small text-secondary mb-3">Todas as edições disponíveis</p>
+        <p className="small text-secondary mb-3">{subtitulo}</p>
 
         {linhas.length === 0 ? (
           <div className="alert alert-info mb-0" role="status">
@@ -59,7 +67,6 @@ export default function TabelaHistorico({ historico, serieLimitada, mensagem, an
                 <tbody>
                   {linhas.map((l) => {
                     const aplicada = l.ano === anoSelecionado
-                    const origem = rotuloOrigem(l.origem_dado)
                     return (
                       <tr
                         key={l.ano}
@@ -75,9 +82,7 @@ export default function TabelaHistorico({ historico, serieLimitada, mensagem, an
                         <td className="num">{formatarInteiro(l.participantes)}</td>
                         <td className="num">{formatarPercentual(l.participacao)}</td>
                         <td>
-                          <span className={`badge-origem badge-origem--${origem.tipo}`}>
-                            {origem.texto}
-                          </span>
+                          <OrigemBadge origem={l.origem_dado} />
                         </td>
                       </tr>
                     )
