@@ -28,7 +28,7 @@ export default function Sintese({ resultado }) {
       <div className="card-body">
         <div className="mb-3">
           <h2 className="h6 mb-0">Síntese dos indicadores</h2>
-          <p className="small text-secondary mb-0">Observações produzidas pelo grupo</p>
+          <p className="small text-secondary mb-0">Observações sugeridas a partir dos indicadores</p>
         </div>
 
         <BlocoSintese
