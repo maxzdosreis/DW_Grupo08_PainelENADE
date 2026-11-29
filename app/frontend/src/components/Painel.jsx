@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { buscarHistorico, buscarResultado, listarOfertas, logout } from '../api.js'
+import { textoRodape } from '../formatacao.js'
+import AvisoOrigem from './AvisoOrigem.jsx'
 import CardsIndicadores from './CardsIndicadores.jsx'
 import Desempenho from './Desempenho.jsx'
 import EstadoSemDados from './EstadoSemDados.jsx'
@@ -246,8 +248,14 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
           />
         )}
 
+        {exibirDados && res && <AvisoOrigem origem={res.origem_dado} />}
+
         {exibirDados && res && (
-          <CardsIndicadores resultado={res} anterior={dados.resultado.anterior} />
+          <CardsIndicadores
+            resultado={res}
+            anterior={dados.resultado.anterior}
+            origem={res.origem_dado}
+          />
         )}
 
         {exibirDados && res && (
@@ -267,7 +275,12 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
             serieLimitada={dados.historico.serie_limitada}
             mensagem={dados.historico.mensagem}
             anoSelecionado={aplicado?.ano}
+            resumo={dados.historico.resumo}
           />
+        )}
+
+        {tela !== 'carregando' && ofertas.length > 0 && (
+          <footer className="rodape-painel">{textoRodape(dados?.historico?.resumo)}</footer>
         )}
       </main>
     </div>

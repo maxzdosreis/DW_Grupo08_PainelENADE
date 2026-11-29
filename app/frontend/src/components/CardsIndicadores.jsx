@@ -3,6 +3,7 @@ import {
   formatarDecimal,
   formatarPercentual,
 } from '../formatacao.js'
+import OrigemBadge from './OrigemBadge.jsx'
 
 const VAZIO = '—'
 
@@ -14,7 +15,7 @@ function Estrelas({ faixa }) {
   )
 }
 
-export default function CardsIndicadores({ resultado, anterior }) {
+export default function CardsIndicadores({ resultado, anterior, origem }) {
   if (!resultado) return null
 
   const faixaTexto = resultado.conceito_faixa
@@ -52,6 +53,7 @@ export default function CardsIndicadores({ resultado, anterior }) {
             <div className="indicador-legenda">
               {semConceito ? 'Sem conceito publicado' : 'Faixa de 1 a 5'}
             </div>
+            <div className="indicador-origem"><OrigemBadge origem={origem} /></div>
           </div>
         </div>
       </div>
@@ -68,6 +70,7 @@ export default function CardsIndicadores({ resultado, anterior }) {
               <span className="indicador-unidade">pontos</span>
             </div>
             <div className="indicador-legenda">Resultado da edição selecionada</div>
+            <div className="indicador-origem"><OrigemBadge origem={origem} /></div>
           </div>
         </div>
       </div>
@@ -94,6 +97,7 @@ export default function CardsIndicadores({ resultado, anterior }) {
               />
             </div>
             <div className="indicador-legenda">Participantes ÷ inscritos</div>
+            <div className="indicador-origem"><OrigemBadge origem={origem} /></div>
           </div>
         </div>
       </div>

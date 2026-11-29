@@ -1,4 +1,5 @@
-import { descreverDiferenca, formatarDecimal, rotuloOrigem } from '../formatacao.js'
+import { descreverDiferenca, formatarDecimal } from '../formatacao.js'
+import OrigemBadge from './OrigemBadge.jsx'
 
 function larguraDaNota(valor) {
   if (valor === null || valor === undefined || Number.isNaN(Number(valor))) return 0
@@ -34,7 +35,6 @@ function LinhaNota({ nome, valor, variante }) {
 export default function Desempenho({ resultado, ano }) {
   if (!resultado) return null
 
-  const origem = rotuloOrigem(resultado.origem_dado)
   const leitura = descreverDiferenca(resultado.diferenca_fg_ce)
 
   return (
@@ -50,7 +50,7 @@ export default function Desempenho({ resultado, ano }) {
               Notas brutas por componente (escala de 0 a 100)
             </p>
           </div>
-          <span className={`badge-origem badge-origem--${origem.tipo}`}>{origem.texto}</span>
+          <OrigemBadge origem={resultado.origem_dado} />
         </div>
 
         <LinhaNota nome="Formação Geral" valor={resultado.nota_formacao_geral} variante="fg" />

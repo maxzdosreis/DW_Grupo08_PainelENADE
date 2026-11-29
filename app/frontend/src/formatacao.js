@@ -23,6 +23,33 @@ export function rotuloOrigem(origem) {
   return { texto: VAZIO, tipo: 'neutro' }
 }
 
+export function rotuloEdicao(edicao) {
+  if (!edicao) return ''
+  if (edicao.origem_dado === 'SIMULADO_DIDATICO') return `${edicao.ano} (simulado)`
+  return String(edicao.ano)
+}
+
+export function descreverComposicao(resumo) {
+  if (!resumo || !ehNumero(resumo.total_edicoes) || Number(resumo.total_edicoes) <= 0) return null
+
+  const total = Number(resumo.total_edicoes)
+  const oficiais = ehNumero(resumo.oficiais) ? Number(resumo.oficiais) : 0
+  const simulados = ehNumero(resumo.simulados) ? Number(resumo.simulados) : 0
+
+  const partes = []
+  if (oficiais > 0) partes.push(`${oficiais} ${oficiais === 1 ? 'oficial' : 'oficiais'}`)
+  if (simulados > 0) partes.push(`${simulados} ${simulados === 1 ? 'simulado' : 'simulados'}`)
+
+  const titulo = `${total} ${total === 1 ? 'edição' : 'edições'}`
+  return partes.length > 0 ? `${titulo}: ${partes.join(' e ')}` : titulo
+}
+
+export function textoRodape(resumo) {
+  const temIntervalo = resumo && ehNumero(resumo.primeiro_ano) && ehNumero(resumo.ultimo_ano)
+  const periodo = temIntervalo ? ` ${resumo.primeiro_ano}–${resumo.ultimo_ano}` : ''
+  return `Base didática${periodo}: registros oficiais publicados pelo Inep e registros simulados, identificados em cada edição.`
+}
+
 export function descreverDiferenca(diferenca) {
   if (!ehNumero(diferenca)) return null
   const n = Number(diferenca)

@@ -218,6 +218,21 @@ body {
   color: #495057;
 }
 
+/* Selo de origem no rodapé de cada card de indicador */
+.indicador-origem {
+  margin-top: 0.6rem;
+}
+
+/* Rodapé discreto do painel */
+.rodape-painel {
+  margin-top: 1.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #dde3ea;
+  font-size: 0.75rem;
+  color: #6c757d;
+  text-align: center;
+}
+
 .card-desempenho {
   border: 0;
   border-top: 3px solid var(--amarelo);
