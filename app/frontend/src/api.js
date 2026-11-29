@@ -38,3 +38,19 @@ export function logout() {
 export function usuarioAtual() {
   return pedir('me.php')
 }
+
+export function listarOfertas() {
+  return pedir('ofertas.php')
+}
+
+export function buscarResultado(ofertaId, ano) {
+  let caminho = `resultado.php?oferta_id=${encodeURIComponent(ofertaId)}`
+  if (ano !== null && ano !== undefined) {
+    caminho += `&ano=${encodeURIComponent(ano)}`
+  }
+  return pedir(caminho)
+}
+
+export function buscarHistorico(ofertaId) {
+  return pedir(`historico.php?oferta_id=${encodeURIComponent(ofertaId)}`)
+}

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { usuarioAtual } from './api.js'
 import Login from './components/Login.jsx'
-import PainelPlaceholder from './components/PainelPlaceholder.jsx'
+import Painel from './components/Painel.jsx'
 
 export default function App() {
   const [estado, setEstado] = useState('carregando')
   const [usuario, setUsuario] = useState(null)
+  const [aviso, setAviso] = useState('')
 
   useEffect(() => {
     let ativo = true
@@ -24,11 +25,19 @@ export default function App() {
   }, [])
 
   function aoEntrar(u) {
+    setAviso('')
     setUsuario(u)
     setEstado('logado')
   }
 
   function aoSair() {
+    setAviso('')
+    setUsuario(null)
+    setEstado('deslogado')
+  }
+
+  function aoSessaoExpirada() {
+    setAviso('Sua sessão expirou. Entre novamente.')
     setUsuario(null)
     setEstado('deslogado')
   }
@@ -44,8 +53,8 @@ export default function App() {
   }
 
   if (estado === 'logado') {
-    return <PainelPlaceholder usuario={usuario} aoSair={aoSair} />
+    return <Painel usuario={usuario} onSair={aoSair} onSessaoExpirada={aoSessaoExpirada} />
   }
 
-  return <Login aoEntrar={aoEntrar} />
+  return <Login aoEntrar={aoEntrar} aviso={aviso} />
 }

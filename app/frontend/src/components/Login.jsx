@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { login as fazerLogin } from '../api.js'
 
-export default function Login({ aoEntrar }) {
+export default function Login({ aoEntrar, aviso }) {
   const [usuario, setUsuario] = useState('')
   const [senha, setSenha] = useState('')
   const [erros, setErros] = useState({})
@@ -36,6 +36,12 @@ export default function Login({ aoEntrar }) {
         <div className="card-body p-4">
           <h1 className="h3 titulo-painel mb-1">Painel ENADE</h1>
           <p className="text-secondary mb-4">Gestão por indicadores</p>
+
+          {aviso && !erroServidor && (
+            <div className="alert alert-warning" role="alert">
+              {aviso}
+            </div>
+          )}
 
           {erroServidor && (
             <div className="alert alert-danger" role="alert">
