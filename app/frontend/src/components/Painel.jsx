@@ -3,6 +3,7 @@ import { buscarHistorico, buscarResultado, listarOfertas, logout } from '../api.
 import CardsIndicadores from './CardsIndicadores.jsx'
 import Desempenho from './Desempenho.jsx'
 import Filtros from './Filtros.jsx'
+import Sintese from './Sintese.jsx'
 import TabelaHistorico from './TabelaHistorico.jsx'
 
 const ERRO_REDE = 'Não foi possível conectar ao servidor.'
@@ -219,6 +220,9 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
           <div className="row g-3 mb-4">
             <div className="col-12 col-lg-6">
               <Desempenho resultado={res} ano={aplicado?.ano} />
+            </div>
+            <div className="col-12 col-lg-6">
+              <Sintese resultado={res} />
             </div>
           </div>
         )}
