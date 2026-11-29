@@ -335,6 +335,42 @@ body {
   color: #6c757d;
 }
 
+.card-sem-dados {
+  border: 0;
+  border-top: 3px solid var(--amarelo);
+}
+
+.card-sem-dados .card-body {
+  padding: 2rem 1.25rem;
+}
+
+.icone-sem-dados {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-bottom: 0.75rem;
+  border-radius: 50%;
+  background: #e9ecef;
+  color: #5b6877;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.sem-dados-selecao {
+  font-weight: 600;
+  color: var(--azul);
+  overflow-wrap: anywhere;
+}
+
+.sem-dados-mensagem,
+.sem-dados-dica {
+  color: #6c757d;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 480px) {
   .cartao-login .card-body {
     padding: 1.5rem !important;
