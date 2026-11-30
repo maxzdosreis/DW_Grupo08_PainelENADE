@@ -1,11 +1,7 @@
 <?php
 
 require_once __DIR__ . '/formatacao.php';
-
-function caminho_uploads()
-{
-    return __DIR__ . '/../uploads';
-}
+require_once __DIR__ . '/uploads.php';
 
 const COLUNAS_ACAO = 'a.id, a.oferta_id, a.titulo, a.descricao, a.situacao, a.responsavel,
                       a.prazo, a.anexo_nome_original, a.anexo_arquivo, a.criado_em';
@@ -68,11 +64,13 @@ function formatar_acao(array $linha): array
     $anexo = null;
     if ($linha['anexo_arquivo'] !== null && $linha['anexo_arquivo'] !== '') {
         $nome = basename(str_replace('\\', '/', $linha['anexo_arquivo']));
+        // Caminho seguro dentro de app/uploads/ (null se o nome armazenado for suspeito).
+        $caminho = caminho_seguro_upload($nome);
         $anexo = [
             'nome_original' => $linha['anexo_nome_original'],
             'arquivo' => $nome,
             'url' => '../uploads/' . $nome,
-            'existe' => $nome !== '' && file_exists(caminho_uploads() . '/' . $nome),
+            'existe' => $caminho !== null && file_exists($caminho),
         ];
     }
 
@@ -131,4 +129,20 @@ function atualizar_acao(PDO $pdo, int $id, array $dados): bool
         $dados['prazo'],
         $id,
     ]);
+}
+
+// Exclui a ação. Devolve true se uma linha foi apagada.
+function excluir_acao(PDO $pdo, int $id): bool
+{
+    $stmt = $pdo->prepare('DELETE FROM acao WHERE id = ?');
+    $stmt->execute([$id]);
+    return $stmt->rowCount() > 0;
+}
+
+// Conta as OUTRAS ações (exceto $exceto_id) que usam o mesmo arquivo de anexo.
+function contar_acoes_com_arquivo(PDO $pdo, string $arquivo, int $exceto_id): int
+{
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM acao WHERE anexo_arquivo = ? AND id <> ?');
+    $stmt->execute([$arquivo, $exceto_id]);
+    return (int) $stmt->fetchColumn();
 }

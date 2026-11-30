@@ -90,9 +90,11 @@ limpar() {
             echo "Ações de teste da T20 removidas do banco ($(cat "$TMP/limpeza.txt") linha(s))."
         else
             echo "AVISO: não foi possível remover as ações de teste (ids: ${CRIADAS[*]:-nenhum})." >&2
-            echo "       Apague no banco: DELETE FROM acao WHERE titulo LIKE 'T20-TMP%';" >&2
+            echo "       Apague no banco: DELETE FROM acao WHERE titulo LIKE 'T20-TMP%' OR titulo LIKE 'T21-TMP%';" >&2
         fi
     fi
+    # arquivos temporários da T21 (nunca mexe nos demo_*)
+    rm -f "$RAIZ"/app/uploads/teste_t21_* "$RAIZ"/app/uploads/.teste_t21_* "$RAIZ/app/sentinela_t21.txt"
     rm -rf "$TMP"
 }
 trap limpar EXIT
@@ -138,8 +140,8 @@ PHP
     php "${opts[@]}" "$TMP/extras.php" "$RAIZ" "$1"
 }
 
-# Remove as ações criadas pelos testes da T20 (ainda não existe endpoint de exclusão).
-# Apaga só os ids registrados e os títulos que começam com "T20-TMP".
+# Remove as ações criadas pelos testes da T20/T21 que sobraram (ex.: teste interrompido).
+# Apaga só os ids registrados e os títulos que começam com "T20-TMP" ou "T21-TMP".
 php_limpar_t20() {
     local opts=()
     if ! php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);' >/dev/null 2>&1; then
@@ -159,11 +161,35 @@ foreach (array_slice($argv, 2) as $id) {
         $total += $porId->rowCount();
     }
 }
-$porTitulo = $pdo->prepare('DELETE FROM acao WHERE titulo LIKE ?');
-$porTitulo->execute(['T20-TMP%']);
+$porTitulo = $pdo->prepare('DELETE FROM acao WHERE titulo LIKE ? OR titulo LIKE ?');
+$porTitulo->execute(['T20-TMP%', 'T21-TMP%']);
 echo $total + $porTitulo->rowCount();
 PHP
     php "${opts[@]}" "$TMP/limpar_t20.php" "$RAIZ" "$@"
+}
+
+# Ajusta direto no banco o anexo de uma ação de teste da T21 (antes do upload não há
+# endpoint para isso). Só mexe em ações cujo título começa com "T21-TMP".
+#   php_t21 anexo ID ARQUIVO   -> grava anexo_arquivo e anexo_nome_original
+php_t21() {
+    local opts=()
+    if ! php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);' >/dev/null 2>&1; then
+        opts=(-d extension=pdo_mysql)
+    fi
+    cat >"$TMP/t21.php" <<'PHP'
+<?php
+error_reporting(E_ALL);
+require $argv[1] . '/app/config/config.php';
+$pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET,
+    DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+if ($argv[2] === 'anexo') {
+    $st = $pdo->prepare("UPDATE acao SET anexo_arquivo = ?, anexo_nome_original = 'teste.txt'
+                         WHERE id = ? AND titulo LIKE 'T21-TMP%'");
+    $st->execute([$argv[4], (int) $argv[3]]);
+    echo $st->rowCount();
+}
+PHP
+    php "${opts[@]}" "$TMP/t21.php" "$RAIZ" "$@"
 }
 
 if [ $EXTRAS -eq 1 ] && [ "${CONFIRMA_BANCO_DE_TESTE:-}" != "1" ]; then
@@ -188,6 +214,8 @@ req POST /api/acoes.php -H 'Content-Type: application/json' -d '{}'
 confere "acoes POST cadastro sem sessão -> 401" 401 "$CODE"
 req POST "/api/acoes.php?id=1" -H 'Content-Type: application/json' -d '{}'
 confere "acoes POST edição sem sessão -> 401" 401 "$CODE"
+req DELETE "/api/acoes.php?id=1"
+confere "acoes DELETE sem sessão -> 401" 401 "$CODE"
 req POST /api/login.php -H 'Content-Type: application/json' -d '{"login":"demo","senha":"errada"}'
 confere "login com senha errada -> 401" 401 "$CODE"
 req POST /api/login.php -H 'Content-Type: application/json' -d '{"login":"demo","senha":"demo123"}'
@@ -314,8 +342,8 @@ req GET "/api/acoes.php?oferta_id=0";      confere "acoes ?oferta_id=0 -> 422" 4
 req GET "/api/acoes.php?oferta_id=abc";    confere "acoes ?oferta_id=abc -> 422" 422 "$CODE"
 req PUT "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "PUT acoes -> 405" 405 "$CODE"
 campo "PUT acoes: mensagem" 'd["erro"]' '"Método não permitido."'
-req DELETE "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "DELETE acoes -> 405" 405 "$CODE"
-req GET "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "ação continua existindo após DELETE -> 200" 200 "$CODE"
+req PATCH "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "PATCH acoes -> 405" 405 "$CODE"
+req GET "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "ação demo continua existindo após PUT/PATCH -> 200" 200 "$CODE"
 
 # ---------- g) acoes: cadastrar e editar (T20) ----------
 # Estes testes GRAVAM no banco configurado. Todo título de teste começa com "T20-TMP";
@@ -505,8 +533,46 @@ rejeita "edição: campos como array" "$A?id=$ID_FORM" '{"titulo":[],"descricao"
 req GET "$A?id=$ID_FORM"
 campo "edição inválida não alterou a ação" '[d["acao"]["titulo"], d["acao"]["responsavel"]]' '["T20-TMP editada form", "Davi"]'
 req PUT "$A?id=$ID_FORM" -d "titulo=x"; confere "PUT na edição -> 405" 405 "$CODE"
-req DELETE "$A?id=$ID_FORM";             confere "DELETE continua 405" 405 "$CODE"
+req PATCH "$A?id=$ID_FORM";              confere "PATCH na edição -> 405" 405 "$CODE"
 
+
+# ---------- h) acoes: excluir (T21) ----------
+# Só exclui ações criadas aqui (título "T21-TMP"). As ações e arquivos demo nunca são tocados.
+echo "-- h) acoes: exclusão (T21) --"
+nova_t21() { # descrição -> cria ação de teste e deixa o id em T21_ID
+    post_json "$A" "{$O7,\"titulo\":\"T21-TMP $1\",$BASE}"
+    guardar_criada
+    T21_ID="$(val 'd["acao"]["id"]')"
+}
+T7="$(total_acoes "$ID07")"
+nova_t21 "sem anexo"
+confere "exclusão: ação de teste criada -> 201" 201 "$CODE"
+confere "exclusão: total O07 +1 antes de excluir" "$((T7 + 1))" "$(total_acoes "$ID07")"
+req DELETE "$A?id=$T21_ID"
+confere "DELETE ação sem anexo -> 200" 200 "$CODE"
+campo "DELETE sem anexo: ok e mensagem" '[d["ok"], d["mensagem"]]' '[true, "Ação excluída com sucesso."]'
+campo "DELETE sem anexo: arquivo_removido false" 'd["arquivo_removido"]' false
+campo "DELETE sem anexo: sem aviso" '"aviso" in d' false
+req GET "$A?id=$T21_ID"
+confere "GET depois de excluir -> 404" 404 "$CODE"
+confere "total O07 volta ao valor original" "$T7" "$(total_acoes "$ID07")"
+req DELETE "$A?id=$T21_ID"
+confere "excluir a mesma ação de novo -> 404" 404 "$CODE"
+campo "excluir de novo: mensagem" 'd["erro"]' '"Ação não encontrada."'
+req DELETE "$A?id=999999";  confere "DELETE id inexistente -> 404" 404 "$CODE"
+req DELETE "$A?id=abc";     confere "DELETE id=abc -> 422" 422 "$CODE"
+campo "DELETE id=abc: mensagem" 'd["erro"]' '"Parâmetro inválido."'
+req DELETE "$A?id=0";       confere "DELETE id=0 -> 422" 422 "$CODE"
+req DELETE "$A?id=-1";      confere "DELETE id=-1 -> 422" 422 "$CODE"
+req DELETE "$A?id[]=1";     confere "DELETE id[]=1 -> 422" 422 "$CODE"
+req DELETE "$A";            confere "DELETE sem id -> 422" 422 "$CODE"
+req PUT "$A?id=$ID_FORM";   confere "PUT continua 405" 405 "$CODE"
+req PATCH "$A?id=$ID_FORM"; confere "PATCH continua 405" 405 "$CODE"
+req GET "$A?id=$ACAO_COM_ANEXO"
+confere "ação demo com anexo intacta -> 200" 200 "$CODE"
+campo "ação demo com anexo: arquivo existe" 'd["acao"]["anexo"]["existe"]' true
+req GET "$A?id=$ACAO_SEM_ANEXO"
+confere "ação demo sem anexo intacta -> 200" 200 "$CODE"
 
 # ---------- e) comparação com o CSV ----------
 if [ -n "$CSV" ] && [ -r "$CSV" ]; then
@@ -612,6 +678,53 @@ if [ $EXTRAS -eq 1 ]; then
     campo "anexo com ../: url só com o nome base" '[a["anexo"]["url"] for a in d["acoes"] if a["titulo"]=="TMP anexo com barras"]' '["../uploads/x.pdf"]'
     campo "anexo com ../: arquivo sem barras nem .." '[a["anexo"]["arquivo"] for a in d["acoes"] if a["titulo"]=="TMP anexo com barras"]' '["x.pdf"]'
     campo "anexo com ../: existe:false" '[a["anexo"]["existe"] for a in d["acoes"] if a["titulo"]=="TMP anexo com barras"]' '[false]'
+    # exclusão com anexo (T21): arquivos temporários em app/uploads/ e sentinela fora dela
+    echo "-- extras: exclusão com anexo (T21) --"
+    UP="$RAIZ/app/uploads"
+    # c) anexo real é apagado do disco
+    printf 'teste' >"$UP/teste_t21_c.txt"
+    nova_t21 "com anexo"; php_t21 anexo "$T21_ID" teste_t21_c.txt >/dev/null
+    req DELETE "$A?id=$T21_ID"
+    confere "DELETE com anexo -> 200" 200 "$CODE"
+    campo "DELETE com anexo: arquivo_removido true" 'd["arquivo_removido"]' true
+    campo "DELETE com anexo: sem aviso" '"aviso" in d' false
+    if [ ! -e "$UP/teste_t21_c.txt" ]; then ok "arquivo do anexo sumiu do disco"; else falha "arquivo do anexo sumiu do disco"; fi
+    req GET "$A?id=$T21_ID"; confere "linha do banco removida (GET -> 404)" 404 "$CODE"
+    # d) anexo cujo arquivo não existe
+    nova_t21 "anexo inexistente"; php_t21 anexo "$T21_ID" teste_t21_inexistente.txt >/dev/null
+    req DELETE "$A?id=$T21_ID"
+    confere "DELETE com arquivo inexistente -> 200" 200 "$CODE"
+    campo "arquivo inexistente: arquivo_removido false" 'd["arquivo_removido"]' false
+    campo "arquivo inexistente: aviso" 'd["aviso"]' '"A ação foi excluída, mas o arquivo anexo não pôde ser removido do disco."'
+    req GET "$A?id=$T21_ID"; confere "arquivo inexistente: linha removida (GET -> 404)" 404 "$CODE"
+    # e) dois registros com o mesmo arquivo
+    printf 'teste' >"$UP/teste_t21_e.txt"
+    nova_t21 "compartilhado 1"; ID_E1="$T21_ID"; php_t21 anexo "$ID_E1" teste_t21_e.txt >/dev/null
+    nova_t21 "compartilhado 2"; ID_E2="$T21_ID"; php_t21 anexo "$ID_E2" teste_t21_e.txt >/dev/null
+    req DELETE "$A?id=$ID_E1"
+    confere "compartilhado: 1ª exclusão -> 200" 200 "$CODE"
+    campo "compartilhado: 1ª não remove o arquivo" 'd["arquivo_removido"]' false
+    campo "compartilhado: 1ª sem aviso" '"aviso" in d' false
+    if [ -e "$UP/teste_t21_e.txt" ]; then ok "compartilhado: arquivo permanece após a 1ª"; else falha "compartilhado: arquivo permanece após a 1ª"; fi
+    req DELETE "$A?id=$ID_E2"
+    campo "compartilhado: 2ª remove o arquivo" 'd["arquivo_removido"]' true
+    if [ ! -e "$UP/teste_t21_e.txt" ]; then ok "compartilhado: arquivo removido após a 2ª"; else falha "compartilhado: arquivo removido após a 2ª"; fi
+    # f) segurança: nomes com ../ ou ocultos nunca apagam nada fora do permitido
+    printf 'sentinela' >"$RAIZ/app/sentinela_t21.txt"
+    printf 'oculto' >"$UP/.teste_t21_oculto.txt"
+    for nome in "../sentinela_t21.txt" "../../app/sentinela_t21.txt" "..\\sentinela_t21.txt" ".teste_t21_oculto.txt"; do
+        nova_t21 "seguranca"; php_t21 anexo "$T21_ID" "$nome" >/dev/null
+        req DELETE "$A?id=$T21_ID"
+        confere "anexo '$nome': DELETE -> 200" 200 "$CODE"
+        campo "anexo '$nome': arquivo_removido false" 'd["arquivo_removido"]' false
+        campo "anexo '$nome': aviso presente" '"aviso" in d' true
+    done
+    if [ -e "$RAIZ/app/sentinela_t21.txt" ]; then ok "sentinela fora de uploads NÃO foi apagado"; else falha "sentinela fora de uploads NÃO foi apagado"; fi
+    if [ -e "$UP/.teste_t21_oculto.txt" ]; then ok "arquivo oculto (começa com .) NÃO foi apagado"; else falha "arquivo oculto NÃO foi apagado"; fi
+    # as ações demo e seus arquivos continuam intactos
+    req GET "/api/acoes.php?oferta_id=$ID07"
+    campo "demo: ações originais de O07 continuam (ids 1 e 3)" '[a["id"] for a in d["acoes"] if not a["titulo"].startswith("T2")]' '[1, 3]'
+    if [ -f "$UP/demo_plano_acao.pdf" ] && [ -f "$UP/demo_registro_oficina.png" ]; then ok "arquivos demo continuam em app/uploads/"; else falha "arquivos demo continuam em app/uploads/"; fi
     req POST /api/logout.php
 fi
 
