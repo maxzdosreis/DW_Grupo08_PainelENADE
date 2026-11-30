@@ -33,6 +33,8 @@ JAR="$TMP/cookies.txt"
 PASSOU=0
 FALHOU=0
 EXTRAS_INSERIDOS=0
+CRIADAS=()      # ids das ações criadas pelos testes da T20 (removidas no final)
+T20_RODOU=0
 
 # ---------- leitura de JSON ----------
 # jget '<expressão Python sobre d>' lê JSON do stdin e imprime o valor em JSON
@@ -46,7 +48,7 @@ if [ -z "$PY" ]; then
     exit 2
 fi
 jget() {
-    "$PY" -I -c '
+    "$PY" -I -X utf8 -c '
 import sys, json
 try:
     d = json.load(sys.stdin)
@@ -82,6 +84,14 @@ campo() {
 limpar() {
     if [ "$EXTRAS_INSERIDOS" = "1" ]; then
         php_extras remover >/dev/null 2>&1 && echo "Ofertas temporárias removidas do banco."
+    fi
+    if [ "$T20_RODOU" = "1" ]; then
+        if php_limpar_t20 "${CRIADAS[@]}" >"$TMP/limpeza.txt" 2>&1; then
+            echo "Ações de teste da T20 removidas do banco ($(cat "$TMP/limpeza.txt") linha(s))."
+        else
+            echo "AVISO: não foi possível remover as ações de teste (ids: ${CRIADAS[*]:-nenhum})." >&2
+            echo "       Apague no banco: DELETE FROM acao WHERE titulo LIKE 'T20-TMP%';" >&2
+        fi
     fi
     rm -rf "$TMP"
 }
@@ -128,6 +138,34 @@ PHP
     php "${opts[@]}" "$TMP/extras.php" "$RAIZ" "$1"
 }
 
+# Remove as ações criadas pelos testes da T20 (ainda não existe endpoint de exclusão).
+# Apaga só os ids registrados e os títulos que começam com "T20-TMP".
+php_limpar_t20() {
+    local opts=()
+    if ! php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);' >/dev/null 2>&1; then
+        opts=(-d extension=pdo_mysql)
+    fi
+    cat >"$TMP/limpar_t20.php" <<'PHP'
+<?php
+error_reporting(E_ALL);
+require $argv[1] . '/app/config/config.php';
+$pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET,
+    DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$total = 0;
+$porId = $pdo->prepare('DELETE FROM acao WHERE id = ?');
+foreach (array_slice($argv, 2) as $id) {
+    if (ctype_digit($id)) {
+        $porId->execute([(int) $id]);
+        $total += $porId->rowCount();
+    }
+}
+$porTitulo = $pdo->prepare('DELETE FROM acao WHERE titulo LIKE ?');
+$porTitulo->execute(['T20-TMP%']);
+echo $total + $porTitulo->rowCount();
+PHP
+    php "${opts[@]}" "$TMP/limpar_t20.php" "$RAIZ" "$@"
+}
+
 if [ $EXTRAS -eq 1 ] && [ "${CONFIRMA_BANCO_DE_TESTE:-}" != "1" ]; then
     echo "ATENÇÃO: --com-dados-extras INSERE e REMOVE ofertas temporárias no banco de app/config/config.php."
     echo "Use apenas em um BANCO DE TESTE, nunca no banco principal."
@@ -146,6 +184,10 @@ req GET /api/historico.php?oferta_id=1; confere "historico sem sessão -> 401" 4
 req GET /api/me.php;        confere "me sem sessão -> 401" 401 "$CODE"
 req GET "/api/acoes.php?oferta_id=1"; confere "acoes ?oferta_id sem sessão -> 401" 401 "$CODE"
 req GET "/api/acoes.php?id=1";        confere "acoes ?id sem sessão -> 401" 401 "$CODE"
+req POST /api/acoes.php -H 'Content-Type: application/json' -d '{}'
+confere "acoes POST cadastro sem sessão -> 401" 401 "$CODE"
+req POST "/api/acoes.php?id=1" -H 'Content-Type: application/json' -d '{}'
+confere "acoes POST edição sem sessão -> 401" 401 "$CODE"
 req POST /api/login.php -H 'Content-Type: application/json' -d '{"login":"demo","senha":"errada"}'
 confere "login com senha errada -> 401" 401 "$CODE"
 req POST /api/login.php -H 'Content-Type: application/json' -d '{"login":"demo","senha":"demo123"}'
@@ -270,8 +312,201 @@ req GET "/api/acoes.php?id=abc";           confere "acoes ?id=abc -> 422" 422 "$
 campo "acoes ?id=abc: mensagem" 'd["erro"]' '"Parâmetro inválido."'
 req GET "/api/acoes.php?oferta_id=0";      confere "acoes ?oferta_id=0 -> 422" 422 "$CODE"
 req GET "/api/acoes.php?oferta_id=abc";    confere "acoes ?oferta_id=abc -> 422" 422 "$CODE"
-req POST "/api/acoes.php?oferta_id=$ID07"; confere "POST acoes -> 405" 405 "$CODE"
-campo "POST acoes: mensagem" 'd["erro"]' '"Método não permitido."'
+req PUT "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "PUT acoes -> 405" 405 "$CODE"
+campo "PUT acoes: mensagem" 'd["erro"]' '"Método não permitido."'
+req DELETE "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "DELETE acoes -> 405" 405 "$CODE"
+req GET "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "ação continua existindo após DELETE -> 200" 200 "$CODE"
+
+# ---------- g) acoes: cadastrar e editar (T20) ----------
+# Estes testes GRAVAM no banco configurado. Todo título de teste começa com "T20-TMP";
+# as ações criadas são removidas no final (limpar) e a ação editada do seed é restaurada.
+echo "-- g) acoes: cadastro e edição (T20) --"
+T20_RODOU=1
+A="/api/acoes.php"
+
+# envia JSON em UTF-8 a partir de arquivo (evita problema de codificação em argumentos)
+post_json() { # caminho, corpo
+    printf '%s' "$2" >"$TMP/envio.json"
+    req POST "$1" -H 'Content-Type: application/json; charset=utf-8' --data-binary "@$TMP/envio.json"
+}
+total_acoes() { req GET "$A?oferta_id=$1"; val 'd["total"]'; }
+guardar_criada() {
+    local i
+    i="$(val 'd["acao"]["id"]')"
+    case "$i" in ""|*[!0-9]*) ;; *) CRIADAS+=("$i") ;; esac
+}
+# rejeita DESCRIÇÃO CAMINHO CORPO CAMPO: espera 422 com erro no campo indicado
+rejeita() {
+    post_json "$2" "$3"
+    confere "$1 -> 422" 422 "$CODE"
+    campo "$1: erro no campo $4" "\"$4\" in d[\"campos\"]" true
+}
+
+O7="\"oferta_id\":$ID07"
+BASE='"descricao":"desc","situacao":"Planejada","responsavel":"Resp","prazo":"2027-01-01"'
+T7="$(total_acoes "$ID07")"; T35="$(total_acoes "$ID35")"
+
+# --- cadastro válido nos três formatos ---
+post_json "$A" "{$O7,\"titulo\":\"T20-TMP json ação ✓ 😀\",\"descricao\":\"Descrição com acentos, emoji 🎓 e\\nquebra de linha\",\"situacao\":\"Concluída\",\"responsavel\":\"José d'Ávila\",\"prazo\":\"2020-01-31\"}"
+confere "cadastro JSON O07 -> 201" 201 "$CODE"
+guardar_criada
+ID_JSON="$(val 'd["acao"]["id"]')"
+campo "cadastro JSON: ok e mensagem" '[d["ok"], d["mensagem"]]' '[true, "Ação cadastrada com sucesso."]'
+campo "cadastro JSON: título com acento e emoji preservado" 'd["acao"]["titulo"]=="T20-TMP json a\u00e7\u00e3o \u2713 \U0001F600"' true
+campo "cadastro JSON: descrição com emoji e quebra" 'd["acao"]["descricao"]=="Descri\u00e7\u00e3o com acentos, emoji \U0001F393 e\nquebra de linha"' true
+campo "cadastro JSON: situação Concluída e prazo passado" '[d["acao"]["situacao"], d["acao"]["prazo"]]' '["Concluída", "2020-01-31"]'
+campo "cadastro JSON: oferta O07 e sem anexo" '[d["acao"]["oferta_id"]==d["acao"]["oferta"]["id"], d["acao"]["oferta"]["codigo"], d["acao"]["anexo"]]' '[true, "O07", null]'
+campo "cadastro JSON: mesmas chaves do GET" 'sorted(d["acao"].keys())' '["anexo", "criado_em", "descricao", "id", "oferta", "oferta_id", "prazo", "responsavel", "situacao", "titulo"]'
+confere "total O07 aumentou em 1" "$((T7 + 1))" "$(total_acoes "$ID07")"
+req GET "$A?oferta_id=$ID07"
+campo "id devolvido aparece na listagem" "$ID_JSON in [a[\"id\"] for a in d[\"acoes\"]]" true
+req GET "$A?id=$ID_JSON"
+campo "GET ?id= devolve o título gravado" 'd["acao"]["titulo"]=="T20-TMP json a\u00e7\u00e3o \u2713 \U0001F600"' true
+
+req POST "$A" -d "oferta_id=$ID35&titulo=T20-TMP%20form%20a%C3%A7%C3%A3o%20%F0%9F%98%80&descricao=desc%20%C3%A7&situacao=Em%20andamento&responsavel=Ana&prazo=2027-02-28"
+confere "cadastro urlencoded O35 -> 201" 201 "$CODE"
+guardar_criada
+ID_FORM="$(val 'd["acao"]["id"]')"
+campo "cadastro urlencoded: título, situação e oferta" '[d["acao"]["titulo"]=="T20-TMP form a\u00e7\u00e3o \U0001F600", d["acao"]["situacao"], d["acao"]["oferta"]["codigo"]]' '[true, "Em andamento", "O35"]'
+
+printf '%s' "T20-TMP multipart ação 😀" >"$TMP/titulo.txt"
+req POST "$A" -F "oferta_id=$ID35" -F "titulo=<$TMP/titulo.txt" --form-string "descricao=desc" \
+    --form-string "situacao=Planejada" --form-string "responsavel=Bia" --form-string "prazo=2027-03-15"
+confere "cadastro multipart O35 -> 201" 201 "$CODE"
+guardar_criada
+ID_MULTI="$(val 'd["acao"]["id"]')"
+campo "cadastro multipart: título com acento e emoji" 'd["acao"]["titulo"]=="T20-TMP multipart a\u00e7\u00e3o \U0001F600"' true
+confere "total O35 aumentou em 2" "$((T35 + 2))" "$(total_acoes "$ID35")"
+
+# --- texto como digitado: aspas, SQL e HTML são gravados sem escape ---
+cat >"$TMP/envio.json" <<JSON
+{"oferta_id":$ID07,"titulo":"T20-TMP '; DROP TABLE acao; -- <b>x</b> & \"aspas\"","descricao":"<script>alert(1)</script> it's","situacao":"Planejada","responsavel":"r","prazo":"2027-01-01"}
+JSON
+req POST "$A" -H 'Content-Type: application/json; charset=utf-8' --data-binary "@$TMP/envio.json"
+confere "título com SQL/HTML/aspas -> 201" 201 "$CODE"
+guardar_criada
+ID_SQL="$(val 'd["acao"]["id"]')"
+campo "SQL/HTML: resposta devolve o texto original" 'd["acao"]["titulo"]=="T20-TMP \x27; DROP TABLE acao; -- <b>x</b> & \"aspas\""' true
+req GET "$A?id=$ID_SQL"
+campo "SQL/HTML: GET devolve o texto sem escape" '[d["acao"]["titulo"]=="T20-TMP \x27; DROP TABLE acao; -- <b>x</b> & \"aspas\"", d["acao"]["descricao"]=="<script>alert(1)</script> it\x27s"]' '[true, true]'
+confere "tabela acao intacta após o '; DROP TABLE'" "$((T7 + 2))" "$(total_acoes "$ID07")"
+post_json "$A" "{$O7,\"titulo\":\"  T20-TMP com espaços  \",$BASE}"
+confere "título com espaços nas pontas -> 201" 201 "$CODE"
+guardar_criada
+campo "trim aplicado ao título" 'd["acao"]["titulo"]' '"T20-TMP com espaços"'
+post_json "$A" "{\"oferta_id\":\"$ID07\",\"titulo\":\"T20-TMP limite 150 $(printf 'x%.0s' $(seq 1 131))\",$BASE}"
+confere "título com 150 caracteres e oferta_id como texto -> 201" 201 "$CODE"
+guardar_criada
+
+# --- validação do cadastro: nada pode ser gravado ---
+echo "-- g) validação do cadastro --"
+T7="$(total_acoes "$ID07")"; T35="$(total_acoes "$ID35")"
+D='"descricao":"d","situacao":"Planejada","responsavel":"r","prazo":"2027-01-01"'
+T='"titulo":"T20-TMP x"'
+T151="$(printf 'a%.0s' $(seq 1 151))"
+rejeita "título vazio" "$A" "{$O7,\"titulo\":\"\",$D}" titulo
+rejeita "título só com espaços" "$A" "{$O7,\"titulo\":\"    \",$D}" titulo
+rejeita "título com 151 caracteres" "$A" "{$O7,\"titulo\":\"$T151\",$D}" titulo
+rejeita "título ausente" "$A" "{$O7,$D}" titulo
+rejeita "título numérico" "$A" "{$O7,\"titulo\":123,$D}" titulo
+rejeita "título como array" "$A" "{$O7,\"titulo\":[\"a\"],$D}" titulo
+rejeita "título como objeto" "$A" "{$O7,\"titulo\":{\"a\":1},$D}" titulo
+rejeita "descrição vazia" "$A" "{$O7,$T,\"descricao\":\"\",\"situacao\":\"Planejada\",\"responsavel\":\"r\",\"prazo\":\"2027-01-01\"}" descricao
+rejeita "descrição com 2001 caracteres" "$A" "{$O7,$T,\"descricao\":\"$(printf 'd%.0s' $(seq 1 2001))\",\"situacao\":\"Planejada\",\"responsavel\":\"r\",\"prazo\":\"2027-01-01\"}" descricao
+rejeita "descrição como array" "$A" "{$O7,$T,\"descricao\":[],\"situacao\":\"Planejada\",\"responsavel\":\"r\",\"prazo\":\"2027-01-01\"}" descricao
+rejeita "responsável vazio" "$A" "{$O7,$T,\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":\"\",\"prazo\":\"2027-01-01\"}" responsavel
+rejeita "responsável com 101 caracteres" "$A" "{$O7,$T,\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":\"$(printf 'r%.0s' $(seq 1 101))\",\"prazo\":\"2027-01-01\"}" responsavel
+rejeita "responsável booleano" "$A" "{$O7,$T,\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":true,\"prazo\":\"2027-01-01\"}" responsavel
+for sit in "concluida" "CONCLUÍDA" "Cancelada" ""; do
+    rejeita "situação '$sit'" "$A" "{$O7,$T,\"descricao\":\"d\",\"situacao\":\"$sit\",\"responsavel\":\"r\",\"prazo\":\"2027-01-01\"}" situacao
+done
+rejeita "situação como array" "$A" "{$O7,$T,\"descricao\":\"d\",\"situacao\":[\"Planejada\"],\"responsavel\":\"r\",\"prazo\":\"2027-01-01\"}" situacao
+for pz in "2026-02-30" "30/11/2026" "" "2026-13-01" "2026-1-5" "26-01-01" "abc" "2026-11-30 10:00"; do
+    rejeita "prazo '$pz'" "$A" "{$O7,$T,\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":\"r\",\"prazo\":\"$pz\"}" prazo
+done
+rejeita "prazo como número" "$A" "{$O7,$T,\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":\"r\",\"prazo\":20261130}" prazo
+rejeita "oferta_id ausente" "$A" "{$T,$D}" oferta_id
+rejeita "oferta_id=0" "$A" "{\"oferta_id\":0,$T,$D}" oferta_id
+rejeita "oferta_id=abc" "$A" "{\"oferta_id\":\"abc\",$T,$D}" oferta_id
+rejeita "oferta_id como array" "$A" "{\"oferta_id\":[1],$T,$D}" oferta_id
+rejeita "oferta_id decimal" "$A" "{\"oferta_id\":1.5,$T,$D}" oferta_id
+rejeita "objeto JSON vazio" "$A" "{}" titulo
+req POST "$A" -d "oferta_id=$ID07&titulo=T20-TMP"
+confere "formulário incompleto -> 422" 422 "$CODE"
+campo "formulário incompleto: lista os campos faltantes" 'sorted(d["campos"].keys())' '["descricao", "prazo", "responsavel", "situacao"]'
+campo "422: formato da resposta" '[d["ok"], d["erro"]]' '[false, "Corrija os campos indicados."]'
+campo "422: mensagem do prazo ausente" 'd["campos"]["prazo"]' '"Informe o prazo da ação."'
+rejeita "vários erros juntos" "$A" "{$O7,\"titulo\":\"\",\"descricao\":\"\",\"situacao\":\"x\",\"responsavel\":\"\",\"prazo\":\"2026-02-30\"}" prazo
+campo "vários erros: 5 campos" 'sorted(d["campos"].keys())' '["descricao", "prazo", "responsavel", "situacao", "titulo"]'
+campo "mensagem do prazo inválido" 'd["campos"]["prazo"]' '"Informe uma data válida no formato AAAA-MM-DD."'
+post_json "$A" "{\"oferta_id\":999,$T,$D}"
+confere "oferta_id=999 -> 404" 404 "$CODE"
+campo "oferta_id=999: mensagem" 'd["erro"]' '"Oferta não encontrada."'
+post_json "$A" '{"titulo": quebrado'
+confere "JSON inválido -> 400" 400 "$CODE"
+campo "JSON inválido: mensagem" 'd["erro"]' '"Corpo da requisição inválido."'
+post_json "$A" '"só texto"'
+confere "JSON que não é objeto -> 400" 400 "$CODE"
+post_json "$A" ''
+confere "corpo JSON vazio -> 400" 400 "$CODE"
+req POST "$A?id=abc" -d "titulo=x"
+confere "POST com ?id=abc -> 422" 422 "$CODE"
+campo "?id=abc: mensagem" 'd["erro"]' '"Parâmetro inválido."'
+req POST "$A?id=0" -d "titulo=x";  confere "POST com ?id=0 -> 422" 422 "$CODE"
+req POST "$A?id=-3" -d "titulo=x"; confere "POST com ?id=-3 -> 422" 422 "$CODE"
+confere "nada gravado nos erros de cadastro (O07)" "$T7" "$(total_acoes "$ID07")"
+confere "nada gravado nos erros de cadastro (O35)" "$T35" "$(total_acoes "$ID35")"
+
+# --- edição ---
+echo "-- g) edição --"
+req GET "$A?id=$ACAO_COM_ANEXO"
+printf '%s' "$BODY" >"$TMP/original.json"
+"$PY" -I -c '
+import sys, json
+a = json.load(open(sys.argv[1], encoding="utf-8"))["acao"]
+campos = {k: a[k] for k in ("titulo", "descricao", "situacao", "responsavel", "prazo")}
+json.dump(campos, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)
+' "$TMP/original.json" "$TMP/restaurar.json"
+post_json "$A?id=$ACAO_COM_ANEXO" "{\"oferta_id\":$ID35,\"titulo\":\"T20-TMP editada ação ✓\",\"descricao\":\"Nova descrição 😀\",\"situacao\":\"Concluída\",\"responsavel\":\"Carla\",\"prazo\":\"2030-12-31\"}"
+confere "edição válida -> 200" 200 "$CODE"
+campo "edição: ok e mensagem" '[d["ok"], d["mensagem"]]' '[true, "Ação atualizada com sucesso."]'
+campo "edição: campos devolvidos" '[d["acao"]["titulo"]=="T20-TMP editada a\u00e7\u00e3o \u2713", d["acao"]["situacao"], d["acao"]["responsavel"], d["acao"]["prazo"]]' '[true, "Concluída", "Carla", "2030-12-31"]'
+req GET "$A?id=$ACAO_COM_ANEXO"
+campo "edição: GET mostra os novos campos" '[d["acao"]["titulo"]=="T20-TMP editada a\u00e7\u00e3o \u2713", d["acao"]["descricao"]=="Nova descri\u00e7\u00e3o \U0001F600", d["acao"]["responsavel"], d["acao"]["prazo"]]' '[true, true, "Carla", "2030-12-31"]'
+campo "edição: oferta inalterada mesmo enviando outra oferta_id" '[d["acao"]["oferta_id"]==d["acao"]["oferta"]["id"], d["acao"]["oferta"]["codigo"]]' '[true, "O07"]'
+campo "edição: anexo inalterado (nome original e arquivo)" '[d["acao"]["anexo"]["nome_original"], d["acao"]["anexo"]["arquivo"], d["acao"]["anexo"]["existe"]]' '["plano.pdf", "demo_plano_acao.pdf", true]'
+# restaura a ação do seed com os valores originais
+post_json "$A?id=$ACAO_COM_ANEXO" "$(cat "$TMP/restaurar.json")"
+confere "restaurar ação do seed -> 200" 200 "$CODE"
+req GET "$A?id=$ACAO_COM_ANEXO"
+campo "ação do seed restaurada (situação e prazo)" '[d["acao"]["situacao"], d["acao"]["prazo"]]' '["Em andamento", "2026-11-30"]'
+confere "total O07 não mudou nas edições" "$T7" "$(total_acoes "$ID07")"
+confere "total O35 não mudou nas edições" "$T35" "$(total_acoes "$ID35")"
+
+req POST "$A?id=$ID_FORM" -d "titulo=T20-TMP%20editada%20form&descricao=outra&situacao=Planejada&responsavel=Davi&prazo=2028-06-01&oferta_id=$ID07"
+confere "edição urlencoded -> 200" 200 "$CODE"
+campo "edição urlencoded: alterada e oferta mantida (O35)" '[d["acao"]["titulo"], d["acao"]["oferta"]["codigo"]]' '["T20-TMP editada form", "O35"]'
+req POST "$A?id=$ID_MULTI" -F "titulo=T20-TMP editada multipart" -F "descricao=outra" -F "responsavel=Eva" -F "prazo=2028-07-02" --form-string "situacao=Em andamento"
+confere "edição multipart -> 200" 200 "$CODE"
+campo "edição multipart: alterada" '[d["acao"]["titulo"], d["acao"]["prazo"]]' '["T20-TMP editada multipart", "2028-07-02"]'
+post_json "$A?id=$ID_FORM" '{"titulo":"T20-TMP editada form","descricao":"outra","situacao":"Planejada","responsavel":"Davi","prazo":"2028-06-01"}'
+confere "edição sem alterar nada (mesmos valores) -> 200" 200 "$CODE"
+
+post_json "$A?id=9999" "{$T,$D}"
+confere "edição de id inexistente -> 404" 404 "$CODE"
+campo "edição inexistente: mensagem" 'd["erro"]' '"Ação não encontrada."'
+post_json "$A?id=$ID_FORM" '{"titulo": x'
+confere "edição com JSON inválido -> 400" 400 "$CODE"
+rejeita "edição: título vazio" "$A?id=$ID_FORM" "{\"titulo\":\"\",$D}" titulo
+rejeita "edição: título com 151 caracteres" "$A?id=$ID_FORM" "{\"titulo\":\"$T151\",$D}" titulo
+rejeita "edição: situação sem acento" "$A?id=$ID_FORM" "{$T,\"descricao\":\"d\",\"situacao\":\"concluida\",\"responsavel\":\"r\",\"prazo\":\"2027-01-01\"}" situacao
+rejeita "edição: prazo 2026-02-30" "$A?id=$ID_FORM" "{$T,\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":\"r\",\"prazo\":\"2026-02-30\"}" prazo
+rejeita "edição: campos como array" "$A?id=$ID_FORM" '{"titulo":[],"descricao":{},"situacao":[],"responsavel":[],"prazo":[]}' prazo
+req GET "$A?id=$ID_FORM"
+campo "edição inválida não alterou a ação" '[d["acao"]["titulo"], d["acao"]["responsavel"]]' '["T20-TMP editada form", "Davi"]'
+req PUT "$A?id=$ID_FORM" -d "titulo=x"; confere "PUT na edição -> 405" 405 "$CODE"
+req DELETE "$A?id=$ID_FORM";             confere "DELETE continua 405" 405 "$CODE"
+
 
 # ---------- e) comparação com o CSV ----------
 if [ -n "$CSV" ] && [ -r "$CSV" ]; then

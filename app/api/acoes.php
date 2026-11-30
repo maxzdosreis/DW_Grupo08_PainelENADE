@@ -5,6 +5,8 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/formatacao.php';
 require_once __DIR__ . '/../includes/parametros.php';
+require_once __DIR__ . '/../includes/corpo.php';
+require_once __DIR__ . '/../includes/validacao_acao.php';
 require_once __DIR__ . '/../includes/acoes_repo.php';
 
 exigir_login();
@@ -13,8 +15,11 @@ switch ($_SERVER['REQUEST_METHOD']) {
     case 'GET':
         tratar_get();
         break;
+    case 'POST':
+        tratar_post();
+        break;
     default:
-        header('Allow: GET');
+        header('Allow: GET, POST');
         responder_json(['ok' => false, 'erro' => 'Método não permitido.'], 405);
         break;
 }
@@ -61,6 +66,61 @@ function tratar_get()
         ]);
     } catch (PDOException $e) {
         error_log('Erro ao buscar ações: ' . $e->getMessage());
+        responder_json(['ok' => false, 'erro' => 'Erro interno. Tente novamente.'], 500);
+    }
+}
+
+function tratar_post()
+{
+    $id = ler_inteiro_query('id');
+    if ($id === false) {
+        responder_json(['ok' => false, 'erro' => 'Parâmetro inválido.'], 422);
+        return;
+    }
+
+    $corpo = ler_corpo_requisicao();
+
+    try {
+        $pdo = conectar();
+
+        if ($id !== null && buscar_acao($pdo, $id) === null) {
+            responder_json(['ok' => false, 'erro' => 'Ação não encontrada.'], 404);
+            return;
+        }
+
+        [$erros, $limpos] = validar_acao($corpo, $id === null);
+        if ($erros) {
+            responder_json([
+                'ok' => false,
+                'erro' => 'Corrija os campos indicados.',
+                'campos' => $erros,
+            ], 422);
+            return;
+        }
+
+        if ($id !== null) {
+            atualizar_acao($pdo, $id, $limpos);
+            responder_json([
+                'ok' => true,
+                'mensagem' => 'Ação atualizada com sucesso.',
+                'acao' => formatar_acao(buscar_acao($pdo, $id)),
+            ]);
+            return;
+        }
+
+        if (buscar_oferta_resumo($pdo, $limpos['oferta_id']) === null) {
+            responder_json(['ok' => false, 'erro' => 'Oferta não encontrada.'], 404);
+            return;
+        }
+
+        $novoId = criar_acao($pdo, $limpos);
+        responder_json([
+            'ok' => true,
+            'mensagem' => 'Ação cadastrada com sucesso.',
+            'acao' => formatar_acao(buscar_acao($pdo, $novoId)),
+        ], 201);
+    } catch (PDOException $e) {
+        error_log('Erro ao salvar ação: ' . $e->getMessage());
         responder_json(['ok' => false, 'erro' => 'Erro interno. Tente novamente.'], 500);
     }
 }

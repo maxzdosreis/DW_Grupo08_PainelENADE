@@ -98,3 +98,37 @@ function formatar_acao(array $linha): array
 
     return $acao;
 }
+
+function criar_acao(PDO $pdo, array $dados): int
+{
+    $stmt = $pdo->prepare(
+        'INSERT INTO acao (oferta_id, titulo, descricao, situacao, responsavel, prazo)
+         VALUES (?, ?, ?, ?, ?, ?)'
+    );
+    $stmt->execute([
+        $dados['oferta_id'],
+        $dados['titulo'],
+        $dados['descricao'],
+        $dados['situacao'],
+        $dados['responsavel'],
+        $dados['prazo'],
+    ]);
+    return (int) $pdo->lastInsertId();
+}
+
+function atualizar_acao(PDO $pdo, int $id, array $dados): bool
+{
+    $stmt = $pdo->prepare(
+        'UPDATE acao
+         SET titulo = ?, descricao = ?, situacao = ?, responsavel = ?, prazo = ?
+         WHERE id = ?'
+    );
+    return $stmt->execute([
+        $dados['titulo'],
+        $dados['descricao'],
+        $dados['situacao'],
+        $dados['responsavel'],
+        $dados['prazo'],
+        $id,
+    ]);
+}
