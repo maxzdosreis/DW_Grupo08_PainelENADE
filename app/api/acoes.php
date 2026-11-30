@@ -8,6 +8,7 @@ require_once __DIR__ . '/../includes/parametros.php';
 require_once __DIR__ . '/../includes/corpo.php';
 require_once __DIR__ . '/../includes/validacao_acao.php';
 require_once __DIR__ . '/../includes/acoes_repo.php';
+require_once __DIR__ . '/../includes/uploads.php';
 
 exigir_login();
 
@@ -18,8 +19,11 @@ switch ($_SERVER['REQUEST_METHOD']) {
     case 'POST':
         tratar_post();
         break;
+    case 'DELETE':
+        tratar_delete();
+        break;
     default:
-        header('Allow: GET, POST');
+        header('Allow: GET, POST, DELETE');
         responder_json(['ok' => false, 'erro' => 'Método não permitido.'], 405);
         break;
 }
@@ -121,6 +125,62 @@ function tratar_post()
         ], 201);
     } catch (PDOException $e) {
         error_log('Erro ao salvar ação: ' . $e->getMessage());
+        responder_json(['ok' => false, 'erro' => 'Erro interno. Tente novamente.'], 500);
+    }
+}
+
+// DELETE /api/acoes.php?id=N — exclui uma ação de acompanhamento.
+//
+// Decisão de projeto: se a ação tinha anexo, o arquivo físico em app/uploads/ também é
+// removido, para não deixar arquivos órfãos. O registro no banco é apagado PRIMEIRO e é
+// ele que manda: se o arquivo não puder ser apagado, a resposta continua 200, com aviso.
+// O arquivo é preservado quando outra ação ainda referencia o mesmo anexo_arquivo.
+function tratar_delete()
+{
+    $id = ler_inteiro_query('id');
+    if ($id === null || $id === false) {
+        responder_json(['ok' => false, 'erro' => 'Parâmetro inválido.'], 422);
+        return;
+    }
+
+    try {
+        $pdo = conectar();
+
+        $acao = buscar_acao($pdo, $id);
+        if ($acao === null) {
+            responder_json(['ok' => false, 'erro' => 'Ação não encontrada.'], 404);
+            return;
+        }
+
+        if (!excluir_acao($pdo, $id)) {
+            // Outra requisição já excluiu a ação entre a busca e o DELETE.
+            responder_json(['ok' => false, 'erro' => 'Ação não encontrada.'], 404);
+            return;
+        }
+
+        $arquivoRemovido = false;
+        $aviso = null;
+        $arquivo = (string) $acao['anexo_arquivo'];
+
+        if ($arquivo !== '' && contar_acoes_com_arquivo($pdo, $arquivo, $id) === 0) {
+            $arquivoRemovido = remover_arquivo_upload($arquivo);
+            if (!$arquivoRemovido) {
+                error_log('Ação ' . $id . ' excluída, mas o anexo "' . $arquivo . '" não pôde ser removido.');
+                $aviso = 'A ação foi excluída, mas o arquivo anexo não pôde ser removido do disco.';
+            }
+        }
+
+        $resposta = [
+            'ok' => true,
+            'mensagem' => 'Ação excluída com sucesso.',
+            'arquivo_removido' => $arquivoRemovido,
+        ];
+        if ($aviso !== null) {
+            $resposta['aviso'] = $aviso;
+        }
+        responder_json($resposta);
+    } catch (PDOException $e) {
+        error_log('Erro ao excluir ação: ' . $e->getMessage());
         responder_json(['ok' => false, 'erro' => 'Erro interno. Tente novamente.'], 500);
     }
 }
