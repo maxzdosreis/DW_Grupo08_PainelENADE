@@ -40,11 +40,11 @@ function tratar_get()
                 $campos[$nome] = 'Informe um número inteiro positivo.';
             }
         }
-        responder_422('Parâmetro inválido.', $campos);
+        responder_422('Dados inválidos. Recarregue a página e tente novamente.', $campos);
         return;
     }
     if ($id === null && $ofertaId === null) {
-        responder_422('Informe oferta_id ou id.', ['oferta_id' => 'Informe oferta_id ou id.']);
+        responder_422('Informe a oferta ou a ação desejada.', ['oferta_id' => 'Informe a oferta ou a ação desejada.']);
         return;
     }
 
@@ -84,7 +84,7 @@ function tratar_post()
 {
     $id = ler_inteiro_query('id');
     if ($id === false) {
-        responder_422('Parâmetro inválido.', ['id' => 'Informe um número inteiro positivo.']);
+        responder_422('Dados inválidos. Recarregue a página e tente novamente.', ['id' => 'Informe um número inteiro positivo.']);
         return;
     }
 
@@ -238,7 +238,7 @@ function salvar_anexo_ou_responder_500(array $anexo): ?string
         return salvar_upload_anexo($anexo);
     } catch (Throwable $e) {
         error_log('Erro ao salvar anexo: ' . $e->getMessage());
-        responder_json(['ok' => false, 'erro' => 'Não foi possível salvar o arquivo.'], 500);
+        responder_json(['ok' => false, 'erro' => 'Não foi possível salvar o arquivo. Tente novamente.'], 500);
         return null;
     }
 }
@@ -251,7 +251,7 @@ function tratar_delete()
     // e a resposta traz o campo "aviso". Ver README, seção 7.
     $id = ler_inteiro_query('id');
     if ($id === null || $id === false) {
-        responder_422('Parâmetro inválido.', ['id' => 'Informe um número inteiro positivo.']);
+        responder_422('Dados inválidos. Recarregue a página e tente novamente.', ['id' => 'Informe um número inteiro positivo.']);
         return;
     }
 

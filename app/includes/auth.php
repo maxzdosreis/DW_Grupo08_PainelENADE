@@ -25,7 +25,7 @@ function exigir_login()
     if ($usuario === null) {
         responder_json([
             'ok' => false,
-            'erro' => 'Sessão expirada ou usuário não autenticado.',
+            'erro' => 'Sua sessão expirou. Entre novamente.',
         ], 401);
         exit;
     }

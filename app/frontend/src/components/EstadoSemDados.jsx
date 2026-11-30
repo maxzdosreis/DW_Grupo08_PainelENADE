@@ -2,7 +2,7 @@ const TITULO = 'Sem dados para esta oferta/edição'
 
 export default function EstadoSemDados({ rotuloOferta, ano, mensagem }) {
   const texto = typeof mensagem === 'string' ? mensagem.trim() : ''
-  const mostrarMensagem = texto !== '' && texto !== TITULO
+  const mostrarMensagem = texto !== '' && texto.replace(/\.$/, '') !== TITULO
 
   const selecao =
     ano === null || ano === undefined

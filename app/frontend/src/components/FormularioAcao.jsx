@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { criarAcao, editarAcao, verAcao } from '../api.js'
+import { ERRO_REDE, criarAcao, editarAcao, verAcao } from '../api.js'
 import LinkAnexo from './LinkAnexo.jsx'
 import ModalBase from './ModalBase.jsx'
 
@@ -26,7 +26,7 @@ const MSG = {
   anexoEscolher: 'Escolha o arquivo que substituirá o atual.',
 }
 
-const ERRO_REDE = 'Não foi possível conectar ao servidor.'
+const MSG_CORRIJA = 'Corrija os campos indicados.'
 
 const ORDEM_CAMPOS = ['titulo', 'descricao', 'situacao', 'responsavel', 'prazo', 'remover_anexo', 'anexo']
 
@@ -186,6 +186,7 @@ export default function FormularioAcao({
     const errosCliente = validarFormulario(valores, arquivoEnvio, exigirArquivo)
     if (Object.keys(errosCliente).length > 0) {
       setErros(errosCliente)
+      setErroGeral(MSG_CORRIJA)
       setPedidoFoco((n) => n + 1)
       return
     }
@@ -282,8 +283,8 @@ export default function FormularioAcao({
       )}
 
       {carregando && !erroCarga && (
-        <div className="d-flex align-items-center gap-2 py-3 justify-content-center">
-          <div className="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true" />
+        <div className="d-flex align-items-center gap-2 py-3 justify-content-center" role="status">
+          <div className="spinner-border spinner-border-sm text-primary" aria-hidden="true" />
           <span>Carregando...</span>
         </div>
       )}

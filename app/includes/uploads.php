@@ -63,7 +63,7 @@ function ler_remover_anexo(array $corpo): array
             return [null, true];
         }
     }
-    return ['Valor inválido.', false];
+    return ['Opção inválida para remover o anexo.', false];
 }
 
 const ANEXO_TAMANHO_MAX = 2 * 1024 * 1024;

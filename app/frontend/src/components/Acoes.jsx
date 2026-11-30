@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { listarAcoes } from '../api.js'
+import { ERRO_REDE, listarAcoes } from '../api.js'
 import { classeSituacao, formatarData } from '../formatacao.js'
+import AlertaSucesso from './AlertaSucesso.jsx'
 import ConfirmarExclusao from './ConfirmarExclusao.jsx'
 import DetalhesAcao from './DetalhesAcao.jsx'
 import FormularioAcao from './FormularioAcao.jsx'
 import LinkAnexo from './LinkAnexo.jsx'
 
-const ERRO_REDE = 'Não foi possível conectar ao servidor.'
+const MSG_OFERTA_REMOVIDA =
+  'Esta oferta não está mais disponível. Escolha outra oferta nos filtros.'
 
 export function TabelaAcoes({ acoes, onVer, onEditar, onExcluir }) {
   return (
@@ -102,7 +104,7 @@ export default function Acoes({ ofertaId, rotuloOferta, onSessaoExpirada }) {
       return
     }
     if (!r.ok) {
-      setErro(r.dados.erro || ERRO_REDE)
+      setErro(r.status === 404 ? MSG_OFERTA_REMOVIDA : r.dados.erro || ERRO_REDE)
       setTela('erro')
       return
     }
@@ -123,6 +125,11 @@ export default function Acoes({ ofertaId, rotuloOferta, onSessaoExpirada }) {
   function tentarNovamente() {
     setTela('carregando')
     carregar()
+  }
+
+  function abrir(novoModal) {
+    setRetorno(null)
+    setModal(novoModal)
   }
 
   function fechar() {
@@ -148,27 +155,22 @@ export default function Acoes({ ofertaId, rotuloOferta, onSessaoExpirada }) {
             </p>
           </div>
           {tela === 'pronto' && acoes.length > 0 && (
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setModal({ tipo: 'novo' })}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => abrir({ tipo: 'novo' })}>
               + Nova ação
             </button>
           )}
         </div>
 
-        {retorno && (
-          <div className="alert alert-success alert-dismissible mb-3" role="status">
-            {retorno.mensagem}
-            <button type="button" className="btn-close" aria-label="Dispensar mensagem" onClick={() => setRetorno(null)} />
-          </div>
-        )}
+        {retorno && <AlertaSucesso texto={retorno.mensagem} onFechar={() => setRetorno(null)} />}
         {retorno && retorno.aviso && (
-          <div className="alert alert-warning mb-3" role="alert">
+          <div className="alert alert-warning mb-3" role="status">
             {retorno.aviso}
           </div>
         )}
 
         {tela === 'carregando' && (
-          <div className="d-flex align-items-center gap-2 py-4 justify-content-center">
-            <div className="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true" />
+          <div className="d-flex align-items-center gap-2 py-4 justify-content-center" role="status">
+            <div className="spinner-border spinner-border-sm text-primary" aria-hidden="true" />
             <span>Carregando ações...</span>
           </div>
         )}
@@ -179,16 +181,18 @@ export default function Acoes({ ofertaId, rotuloOferta, onSessaoExpirada }) {
             role="alert"
           >
             <span>{erro}</span>
-            <button type="button" className="btn btn-sm btn-outline-danger" onClick={tentarNovamente}>
-              Tentar novamente
-            </button>
+            {erro !== MSG_OFERTA_REMOVIDA && (
+              <button type="button" className="btn btn-sm btn-outline-danger" onClick={tentarNovamente}>
+                Tentar novamente
+              </button>
+            )}
           </div>
         )}
 
         {tela === 'pronto' && acoes.length === 0 && (
-          <div className="text-center py-4 acoes-vazio">
+          <div className="text-center py-4 acoes-vazio" role="status">
             <p className="text-secondary mb-3">Nenhuma ação cadastrada para esta oferta.</p>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setModal({ tipo: 'novo' })}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => abrir({ tipo: 'novo' })}>
               + Nova ação
             </button>
           </div>
@@ -197,9 +201,9 @@ export default function Acoes({ ofertaId, rotuloOferta, onSessaoExpirada }) {
         {tela === 'pronto' && acoes.length > 0 && (
           <TabelaAcoes
             acoes={acoes}
-            onVer={(a) => setModal({ tipo: 'ver', acao: a })}
-            onEditar={(a) => setModal({ tipo: 'editar', acao: a })}
-            onExcluir={(a) => setModal({ tipo: 'excluir', acao: a })}
+            onVer={(a) => abrir({ tipo: 'ver', acao: a })}
+            onEditar={(a) => abrir({ tipo: 'editar', acao: a })}
+            onExcluir={(a) => abrir({ tipo: 'excluir', acao: a })}
           />
         )}
       </div>

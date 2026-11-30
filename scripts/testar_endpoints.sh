@@ -396,9 +396,9 @@ campo "acoes ?id=9999: mensagem" 'd["erro"]' '"Ação não encontrada."'
 req GET "/api/acoes.php?oferta_id=999";    confere "acoes ?oferta_id=999 -> 404" 404 "$CODE"
 campo "acoes ?oferta_id=999: mensagem" 'd["erro"]' '"Oferta não encontrada."'
 req GET "/api/acoes.php";                  confere "acoes sem parâmetros -> 422" 422 "$CODE"
-campo "acoes sem parâmetros: mensagem" 'd["erro"]' '"Informe oferta_id ou id."'
+campo "acoes sem parâmetros: mensagem" 'd["erro"]' '"Informe a oferta ou a ação desejada."'
 req GET "/api/acoes.php?id=abc";           confere "acoes ?id=abc -> 422" 422 "$CODE"
-campo "acoes ?id=abc: mensagem" 'd["erro"]' '"Parâmetro inválido."'
+campo "acoes ?id=abc: mensagem" 'd["erro"]' '"Dados inválidos. Recarregue a página e tente novamente."'
 req GET "/api/acoes.php?oferta_id=0";      confere "acoes ?oferta_id=0 -> 422" 422 "$CODE"
 req GET "/api/acoes.php?oferta_id=abc";    confere "acoes ?oferta_id=abc -> 422" 422 "$CODE"
 req PUT "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "PUT acoes -> 405" 405 "$CODE"
@@ -533,14 +533,14 @@ confere "oferta_id=999 -> 404" 404 "$CODE"
 campo "oferta_id=999: mensagem" 'd["erro"]' '"Oferta não encontrada."'
 post_json "$A" '{"titulo": quebrado'
 confere "JSON inválido -> 400" 400 "$CODE"
-campo "JSON inválido: mensagem" 'd["erro"]' '"Corpo da requisição inválido."'
+campo "JSON inválido: mensagem" 'd["erro"]' '"Os dados enviados são inválidos. Recarregue a página e tente novamente."'
 post_json "$A" '"só texto"'
 confere "JSON que não é objeto -> 400" 400 "$CODE"
 post_json "$A" ''
 confere "corpo JSON vazio -> 422 (T22)" 422 "$CODE"
 req POST "$A?id=abc" -d "titulo=x"
 confere "POST com ?id=abc -> 422" 422 "$CODE"
-campo "?id=abc: mensagem" 'd["erro"]' '"Parâmetro inválido."'
+campo "?id=abc: mensagem" 'd["erro"]' '"Dados inválidos. Recarregue a página e tente novamente."'
 req POST "$A?id=0" -d "titulo=x";  confere "POST com ?id=0 -> 422" 422 "$CODE"
 req POST "$A?id=-3" -d "titulo=x"; confere "POST com ?id=-3 -> 422" 422 "$CODE"
 confere "nada gravado nos erros de cadastro (O07)" "$T7" "$(total_acoes "$ID07")"
@@ -622,7 +622,7 @@ confere "excluir a mesma ação de novo -> 404" 404 "$CODE"
 campo "excluir de novo: mensagem" 'd["erro"]' '"Ação não encontrada."'
 req DELETE "$A?id=999999";  confere "DELETE id inexistente -> 404" 404 "$CODE"
 req DELETE "$A?id=abc";     confere "DELETE id=abc -> 422" 422 "$CODE"
-campo "DELETE id=abc: mensagem" 'd["erro"]' '"Parâmetro inválido."'
+campo "DELETE id=abc: mensagem" 'd["erro"]' '"Dados inválidos. Recarregue a página e tente novamente."'
 req DELETE "$A?id=0";       confere "DELETE id=0 -> 422" 422 "$CODE"
 req DELETE "$A?id=-1";      confere "DELETE id=-1 -> 422" 422 "$CODE"
 req DELETE "$A?id[]=1";     confere "DELETE id[]=1 -> 422" 422 "$CODE"
@@ -710,7 +710,7 @@ recusa_400() {
     antes="$(snap)"
     req POST "$CAM" -H 'Content-Type: application/json; charset=utf-8' --data-binary "@$2"
     confere "$d -> 400" 400 "$CODE"
-    campo "$d: mensagem" 'd["erro"]' '"Corpo da requisição inválido."'
+    campo "$d: mensagem" 'd["erro"]' '"Os dados enviados são inválidos. Recarregue a página e tente novamente."'
     sem_mudanca "$antes" "$d"
 }
 # aceita DESCRIÇÃO CAMPO VALOR_JSON EXPRESSÃO_PY ESPERADO: caso válido (201 no cadastro, 200 na edição)
@@ -1420,11 +1420,11 @@ confere "T25 conflito: nada mudou (título, arquivo, disco)" "\"T25-TMP conflito
 for v in talvez "sim" "2" "null"; do
     edita25 "$F_ID" "T25-TMP invalido" --form-string "remover_anexo=$v"
     confere "T25 remover_anexo=\"$v\" -> 422" 422 "$CODE"
-    campo "T25 remover_anexo=\"$v\": mensagem" 'd["campos"]["remover_anexo"]' '"Valor inválido."'
+    campo "T25 remover_anexo=\"$v\": mensagem" 'd["campos"]["remover_anexo"]' '"Opção inválida para remover o anexo."'
 done
 edita25 "$F_ID" "T25-TMP invalido" --form-string "remover_anexo[]=1"
 confere "T25 remover_anexo[]=1 -> 422" 422 "$CODE"
-campo "T25 remover_anexo[]=1: mensagem" 'd["campos"]["remover_anexo"]' '"Valor inválido."'
+campo "T25 remover_anexo[]=1: mensagem" 'd["campos"]["remover_anexo"]' '"Opção inválida para remover o anexo."'
 post_json "$A?id=$F_ID" "{\"titulo\":\"T25-TMP invalido\",\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":\"R\",\"prazo\":\"2027-05-05\",\"remover_anexo\":[1]}"
 confere "T25 JSON remover_anexo=[1] -> 422" 422 "$CODE"
 post_json "$A?id=$F_ID" "{\"titulo\":\"T25-TMP invalido\",\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":\"R\",\"prazo\":\"2027-05-05\",\"remover_anexo\":\"talvez\"}"

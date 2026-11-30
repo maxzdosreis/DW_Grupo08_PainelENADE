@@ -13,7 +13,7 @@ function ler_corpo_requisicao()
         }
         $dados = json_decode($bruto, true);
         if (!is_array($dados)) {
-            responder_json(['ok' => false, 'erro' => 'Corpo da requisição inválido.'], 400);
+            responder_json(['ok' => false, 'erro' => 'Os dados enviados são inválidos. Recarregue a página e tente novamente.'], 400);
             exit;
         }
         return $dados;

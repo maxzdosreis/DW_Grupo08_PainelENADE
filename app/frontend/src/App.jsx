@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { usuarioAtual } from './api.js'
+import { ERRO_SESSAO, usuarioAtual } from './api.js'
 import Login from './components/Login.jsx'
 import Painel from './components/Painel.jsx'
 
 export default function App() {
   const [estado, setEstado] = useState('carregando')
   const [usuario, setUsuario] = useState(null)
-  const [aviso, setAviso] = useState('')
+  const [mensagem, setMensagem] = useState(null)
 
   useEffect(() => {
     let ativo = true
@@ -25,19 +25,19 @@ export default function App() {
   }, [])
 
   function aoEntrar(u) {
-    setAviso('')
+    setMensagem(null)
     setUsuario(u)
     setEstado('logado')
   }
 
   function aoSair() {
-    setAviso('')
+    setMensagem({ tipo: 'sucesso', texto: 'Você saiu do sistema.' })
     setUsuario(null)
     setEstado('deslogado')
   }
 
   function aoSessaoExpirada() {
-    setAviso('Sua sessão expirou. Entre novamente.')
+    setMensagem({ tipo: 'aviso', texto: ERRO_SESSAO })
     setUsuario(null)
     setEstado('deslogado')
   }
@@ -56,5 +56,5 @@ export default function App() {
     return <Painel usuario={usuario} onSair={aoSair} onSessaoExpirada={aoSessaoExpirada} />
   }
 
-  return <Login aoEntrar={aoEntrar} aviso={aviso} />
+  return <Login aoEntrar={aoEntrar} mensagem={mensagem} aoFecharMensagem={() => setMensagem(null)} />
 }
