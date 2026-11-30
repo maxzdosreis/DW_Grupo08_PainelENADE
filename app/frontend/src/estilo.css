@@ -169,7 +169,7 @@ body {
 
 .badge-variacao--neutro {
   background: #e9ecef;
-  color: #5c8bb9;
+  color: #3d5a78;
 }
 
 .card-historico {
@@ -218,18 +218,16 @@ body {
   color: #495057;
 }
 
-/* Selo de origem no rodapé de cada card de indicador */
 .indicador-origem {
   margin-top: 0.6rem;
 }
 
-/* Rodapé discreto do painel */
 .rodape-painel {
   margin-top: 1.5rem;
   padding-top: 0.75rem;
   border-top: 1px solid #dde3ea;
   font-size: 0.75rem;
-  color: #6c757d;
+  color: #5b6877;
   text-align: center;
 }
 
@@ -341,13 +339,13 @@ body {
 }
 
 .sintese-vazio {
-  color: #6c757d;
+  color: #5b6877;
 }
 
 .sintese-rodape {
   margin-top: 1rem;
   font-size: 0.75rem;
-  color: #6c757d;
+  color: #5b6877;
 }
 
 .card-sem-dados {
@@ -382,7 +380,7 @@ body {
 
 .sem-dados-mensagem,
 .sem-dados-dica {
-  color: #6c757d;
+  color: #5b6877;
   overflow-wrap: anywhere;
 }
 
@@ -509,5 +507,107 @@ body {
 @media (max-width: 480px) {
   .cartao-login .card-body {
     padding: 1.5rem !important;
+  }
+}
+
+.text-secondary {
+  --bs-secondary-rgb: 91, 104, 119;
+}
+
+.alert-danger .btn-outline-danger {
+  --bs-btn-color: #a02131;
+  --bs-btn-border-color: #a02131;
+  --bs-btn-hover-bg: #a02131;
+  --bs-btn-hover-border-color: #a02131;
+  --bs-btn-active-bg: #a02131;
+  --bs-btn-active-border-color: #a02131;
+}
+
+.btn:focus-visible,
+a:focus-visible,
+.form-check-input:focus-visible,
+.btn-close:focus-visible {
+  outline: 3px solid var(--amarelo);
+  outline-offset: 2px;
+}
+
+@supports (height: 100dvh) {
+  .tela-centro {
+    min-height: 100dvh;
+  }
+
+  .modal-acao .modal-dialog-scrollable {
+    height: calc(100dvh - var(--bs-modal-margin) * 2);
+    max-height: calc(100dvh - var(--bs-modal-margin) * 2);
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .form-control,
+  .form-select {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  textarea.form-control {
+    min-height: 6rem;
+  }
+
+  .btn,
+  .btn-sm {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .botoes-opcoes {
+    gap: 0.5rem;
+  }
+
+  .modal-acao .btn-close {
+    box-sizing: content-box;
+    width: 1em;
+    height: 1em;
+    padding: 0.875em;
+    margin: -0.5rem -0.5rem -0.5rem auto;
+    background-position: center;
+  }
+
+  .anexo-nome {
+    display: inline-block;
+    min-width: 44px;
+    padding: 0.7rem 0;
+  }
+
+  .modal-acao .form-check {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding-left: 0;
+  }
+
+  .modal-acao .form-check .form-check-input {
+    float: none;
+    flex: 0 0 auto;
+    width: 1.5em;
+    height: 1.5em;
+    margin: 0;
+  }
+
+  .modal-acao .form-check .form-check-label {
+    flex: 1 1 auto;
+    padding: 0.6rem 0;
+  }
+}
+
+@media (max-width: 991.98px), (max-height: 500px) and (pointer: coarse) {
+  .indicador-rotulo,
+  .indicador-legenda,
+  .leitura-grupo,
+  .leitura-grupo-titulo,
+  .sintese-rodape,
+  .rodape-painel,
+  .detalhes-acao dt {
+    font-size: 0.875rem;
   }
 }
