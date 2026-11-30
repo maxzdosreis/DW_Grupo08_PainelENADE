@@ -71,7 +71,7 @@ function formatar_acao(array $linha): array
         $anexo = [
             'nome_original' => $linha['anexo_nome_original'],
             'arquivo' => $nome,
-            'url' => 'uploads/' . $nome,
+            'url' => '../uploads/' . $nome,
             'existe' => $nome !== '' && file_exists(caminho_uploads() . '/' . $nome),
         ];
     }

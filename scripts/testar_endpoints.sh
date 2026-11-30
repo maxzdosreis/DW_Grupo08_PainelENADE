@@ -234,20 +234,20 @@ campo "acoes O07: tipos de id e oferta_id" '[type(d["acoes"][0]["id"]).__name__,
 campo "acoes O07: situação da 1ª" 'd["acoes"][0]["situacao"]' '"Em andamento"'
 campo "acoes O07: 1ª com anexo plano.pdf" 'd["acoes"][0]["anexo"]["nome_original"]' '"plano.pdf"'
 campo "acoes O07: anexo existe:true" 'd["acoes"][0]["anexo"]["existe"]' true
-campo "acoes O07: anexo url" 'd["acoes"][0]["anexo"]["url"]' '"uploads/demo_plano_acao.pdf"'
+campo "acoes O07: anexo url" 'd["acoes"][0]["anexo"]["url"]' '"../uploads/demo_plano_acao.pdf"'
 campo "acoes O07: 2ª sem anexo (null)" 'd["acoes"][1]["anexo"]' null
 campo "acoes O07: sem campos extras da oferta na ação" '"oferta" in d["acoes"][0]' false
 ACAO_COM_ANEXO="$(val 'd["acoes"][0]["id"]')"
 ACAO_SEM_ANEXO="$(val 'd["acoes"][1]["id"]')"
 URL_ANEXO="$(val 'd["acoes"][0]["anexo"]["url"]' | tr -d '"')"
-CODE_ANEXO="$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "$URL/$URL_ANEXO")"
+CODE_ANEXO="$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "$URL/painel/$URL_ANEXO")"
 confere "arquivo do anexo é servido pela url relativa -> 200" 200 "$CODE_ANEXO"
 req GET "/api/acoes.php?oferta_id=$ID35"
 confere "acoes O35 -> 200" 200 "$CODE"
 campo "acoes O35: total 1" 'd["total"]' 1
 campo "acoes O35: situação Concluída" 'd["acoes"][0]["situacao"]' '"Concluída"'
 campo "acoes O35: anexo existe:true" 'd["acoes"][0]["anexo"]["existe"]' true
-campo "acoes O35: anexo url" 'd["acoes"][0]["anexo"]["url"]' '"uploads/demo_registro_oficina.png"'
+campo "acoes O35: anexo url" 'd["acoes"][0]["anexo"]["url"]' '"../uploads/demo_registro_oficina.png"'
 req GET "/api/acoes.php?id=$ACAO_COM_ANEXO"
 confere "acao com anexo -> 200" 200 "$CODE"
 campo "acao com anexo: id" 'd["acao"]["id"]' "$ACAO_COM_ANEXO"
@@ -373,8 +373,8 @@ if [ $EXTRAS -eq 1 ]; then
     confere "acoes da oferta temporária -> 200" 200 "$CODE"
     campo "acoes temporárias: total 2" 'd["total"]' 2
     campo "anexo inexistente: existe:false" '[a["anexo"]["existe"] for a in d["acoes"] if a["titulo"]=="TMP anexo inexistente"]' '[false]'
-    campo "anexo inexistente: url" '[a["anexo"]["url"] for a in d["acoes"] if a["titulo"]=="TMP anexo inexistente"]' '["uploads/nao_existe_tmp.pdf"]'
-    campo "anexo com ../: url só com o nome base" '[a["anexo"]["url"] for a in d["acoes"] if a["titulo"]=="TMP anexo com barras"]' '["uploads/x.pdf"]'
+    campo "anexo inexistente: url" '[a["anexo"]["url"] for a in d["acoes"] if a["titulo"]=="TMP anexo inexistente"]' '["../uploads/nao_existe_tmp.pdf"]'
+    campo "anexo com ../: url só com o nome base" '[a["anexo"]["url"] for a in d["acoes"] if a["titulo"]=="TMP anexo com barras"]' '["../uploads/x.pdf"]'
     campo "anexo com ../: arquivo sem barras nem .." '[a["anexo"]["arquivo"] for a in d["acoes"] if a["titulo"]=="TMP anexo com barras"]' '["x.pdf"]'
     campo "anexo com ../: existe:false" '[a["anexo"]["existe"] for a in d["acoes"] if a["titulo"]=="TMP anexo com barras"]' '[false]'
     req POST /api/logout.php
