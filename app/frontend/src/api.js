@@ -9,7 +9,9 @@ export async function pedir(caminho, opcoes = {}) {
     credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   }
-  if (corpo !== undefined) {
+  if (corpo instanceof FormData) {
+    config.body = corpo
+  } else if (corpo !== undefined) {
     config.headers['Content-Type'] = 'application/json'
     config.body = JSON.stringify(corpo)
   }
@@ -53,4 +55,29 @@ export function buscarResultado(ofertaId, ano) {
 
 export function buscarHistorico(ofertaId) {
   return pedir(`historico.php?oferta_id=${encodeURIComponent(ofertaId)}`)
+}
+
+export function listarAcoes(ofertaId) {
+  return pedir(`acoes.php?oferta_id=${encodeURIComponent(ofertaId)}`)
+}
+
+export function verAcao(id) {
+  return pedir(`acoes.php?id=${encodeURIComponent(id)}`)
+}
+
+export function criarAcao(formData) {
+  return pedir('acoes.php', { metodo: 'POST', corpo: formData })
+}
+
+export function editarAcao(id, formData) {
+  return pedir(`acoes.php?id=${encodeURIComponent(id)}`, { metodo: 'POST', corpo: formData })
+}
+
+export function excluirAcao(id) {
+  return pedir(`acoes.php?id=${encodeURIComponent(id)}`, { metodo: 'DELETE' })
+}
+
+export function urlAnexo(urlRelativa) {
+  const limpa = String(urlRelativa ?? '').replace(/^(\.{1,2}\/)+/, '')
+  return (import.meta.env.DEV ? '/' : '../') + limpa
 }

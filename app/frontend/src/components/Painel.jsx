@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { buscarHistorico, buscarResultado, listarOfertas, logout } from '../api.js'
 import { textoRodape } from '../formatacao.js'
+import Acoes from './Acoes.jsx'
 import AvisoOrigem from './AvisoOrigem.jsx'
 import CardsIndicadores from './CardsIndicadores.jsx'
 import Desempenho from './Desempenho.jsx'
@@ -276,6 +277,14 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
             mensagem={dados.historico.mensagem}
             anoSelecionado={aplicado?.ano}
             resumo={dados.historico.resumo}
+          />
+        )}
+
+        {exibirDados && aplicado && (
+          <Acoes
+            ofertaId={aplicado.ofertaId}
+            rotuloOferta={aplicado.rotulo}
+            onSessaoExpirada={onSessaoExpirada}
           />
         )}
 
