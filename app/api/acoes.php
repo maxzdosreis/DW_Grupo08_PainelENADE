@@ -88,6 +88,11 @@ function tratar_post()
         return;
     }
 
+    if ($id === null && limite_post_excedido()) {
+        responder_422('Corrija os campos indicados.', ['anexo' => MSG_ANEXO_TAMANHO]);
+        return;
+    }
+
     $corpo = ler_corpo_requisicao();
 
     try {
@@ -99,6 +104,15 @@ function tratar_post()
         }
 
         [$erros, $limpos] = validar_acao($corpo, $id === null);
+
+        $anexo = null;
+        if ($id === null) {
+            [$erroAnexo, $anexo] = processar_upload_anexo($_FILES['anexo'] ?? []);
+            if ($erroAnexo !== null) {
+                $erros['anexo'] = $erroAnexo;
+            }
+        }
+
         if ($erros) {
             responder_json([
                 'ok' => false,
@@ -123,7 +137,31 @@ function tratar_post()
             return;
         }
 
-        $novoId = criar_acao($pdo, $limpos);
+        $nomeArmazenado = null;
+        if ($anexo !== null) {
+            try {
+                $nomeArmazenado = salvar_upload_anexo($anexo);
+            } catch (Throwable $e) {
+                error_log('Erro ao salvar anexo: ' . $e->getMessage());
+                responder_json(['ok' => false, 'erro' => 'Não foi possível salvar o arquivo.'], 500);
+                return;
+            }
+        }
+
+        try {
+            $novoId = criar_acao(
+                $pdo,
+                $limpos,
+                $anexo !== null ? $anexo['nome_original'] : null,
+                $nomeArmazenado
+            );
+        } catch (PDOException $e) {
+            if ($nomeArmazenado !== null) {
+                remover_arquivo_upload($nomeArmazenado);
+            }
+            throw $e;
+        }
+
         responder_json([
             'ok' => true,
             'mensagem' => 'Ação cadastrada com sucesso.',

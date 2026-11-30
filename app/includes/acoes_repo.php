@@ -97,11 +97,12 @@ function formatar_acao(array $linha): array
     return $acao;
 }
 
-function criar_acao(PDO $pdo, array $dados): int
+function criar_acao(PDO $pdo, array $dados, ?string $anexoNomeOriginal = null, ?string $anexoArquivo = null): int
 {
     $stmt = $pdo->prepare(
-        'INSERT INTO acao (oferta_id, titulo, descricao, situacao, responsavel, prazo)
-         VALUES (?, ?, ?, ?, ?, ?)'
+        'INSERT INTO acao (oferta_id, titulo, descricao, situacao, responsavel, prazo,
+                           anexo_nome_original, anexo_arquivo)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $stmt->execute([
         $dados['oferta_id'],
@@ -110,6 +111,8 @@ function criar_acao(PDO $pdo, array $dados): int
         $dados['situacao'],
         $dados['responsavel'],
         $dados['prazo'],
+        $anexoNomeOriginal,
+        $anexoArquivo,
     ]);
     return (int) $pdo->lastInsertId();
 }

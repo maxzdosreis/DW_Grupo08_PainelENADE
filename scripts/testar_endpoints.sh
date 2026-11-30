@@ -90,11 +90,18 @@ limpar() {
             echo "Ações de teste da T20 removidas do banco ($(cat "$TMP/limpeza.txt") linha(s))."
         else
             echo "AVISO: não foi possível remover as ações de teste (ids: ${CRIADAS[*]:-nenhum})." >&2
-            echo "       Apague no banco: DELETE FROM acao WHERE titulo LIKE 'T20-TMP%' OR titulo LIKE 'T21-TMP%' OR titulo LIKE 'T22-TMP%';" >&2
+            echo "       Apague no banco: DELETE FROM acao WHERE titulo LIKE 'T20-TMP%' OR titulo LIKE 'T21-TMP%' OR titulo LIKE 'T22-TMP%' OR titulo LIKE 'T23-TMP%';" >&2
         fi
     fi
     # arquivos temporários da T21 (nunca mexe nos demo_*)
     rm -f "$RAIZ"/app/uploads/teste_t21_* "$RAIZ"/app/uploads/.teste_t21_* "$RAIZ/app/sentinela_t21.txt"
+    # arquivos acao_* criados pelos testes da T23 que sobraram (só os que não existiam antes)
+    if [ -f "$TMP/up_antes.txt" ]; then
+        for f in "$RAIZ"/app/uploads/acao_*; do
+            [ -e "$f" ] || continue
+            grep -qxF "$(basename "$f")" "$TMP/up_antes.txt" || rm -f "$f"
+        done
+    fi
     rm -rf "$TMP"
 }
 trap limpar EXIT
@@ -141,7 +148,7 @@ PHP
 }
 
 # Remove as ações criadas pelos testes da T20/T21 que sobraram (ex.: teste interrompido).
-# Apaga só os ids registrados e os títulos que começam com "T20-TMP", "T21-TMP" ou "T22-TMP".
+# Apaga só os ids registrados e os títulos que começam com "T20-TMP", "T21-TMP", "T22-TMP" ou "T23-TMP".
 php_limpar_t20() {
     local opts=()
     if ! php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);' >/dev/null 2>&1; then
@@ -161,8 +168,8 @@ foreach (array_slice($argv, 2) as $id) {
         $total += $porId->rowCount();
     }
 }
-$porTitulo = $pdo->prepare('DELETE FROM acao WHERE titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ?');
-$porTitulo->execute(['T20-TMP%', 'T21-TMP%', 'T22-TMP%']);
+$porTitulo = $pdo->prepare('DELETE FROM acao WHERE titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ?');
+$porTitulo->execute(['T20-TMP%', 'T21-TMP%', 'T22-TMP%', 'T23-TMP%']);
 echo $total + $porTitulo->rowCount();
 PHP
     php "${opts[@]}" "$TMP/limpar_t20.php" "$RAIZ" "$@"
@@ -903,6 +910,195 @@ if [ -n "${PHP_ERROR_LOG:-}" ]; then
 else
     echo "(PHP_ERROR_LOG não informado: log do PHP não conferido)"
 fi
+
+# ---------- j) acoes: upload de anexo (T23/T24) ----------
+# Cria ações "T23-TMP" com arquivos de teste gerados em $TMP e, no fim, exclui tudo pelo
+# DELETE (que apaga o arquivo físico). Compara a listagem de app/uploads/ antes e depois.
+# As ações e os arquivos demo e o .htaccess nunca são tocados.
+echo "-- j) acoes: upload de anexo (T23/T24) --"
+UP="$RAIZ/app/uploads"
+# curl nativo do Windows não entende /tmp do Git Bash em -F "@arquivo": usa caminho com C:/ quando houver cygpath
+T23="$(cygpath -m "$TMP" 2>/dev/null || printf "%s" "$TMP")/t23"; mkdir -p "$T23"
+lista_up() { ls -A "$UP" | LC_ALL=C sort; }
+lista_up >"$TMP/up_antes.txt"
+UP_ANTES="$(cat "$TMP/up_antes.txt")"
+APP_ANTES="$(ls -A "$RAIZ/app" | LC_ALL=C sort)"
+T23_PARES=()   # "id:arquivo" das ações criadas aqui (arquivo vazio = sem anexo)
+CAMPOS_T23=(--form-string "oferta_id=$ID07" --form-string "descricao=desc"
+    --form-string "situacao=Planejada" --form-string "responsavel=Resp" --form-string "prazo=2027-01-01")
+
+# arquivos de teste pequenos e reais (o finfo reconhece pelo conteúdo)
+printf '%%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%%%EOF\n' >"$T23/ok.pdf"
+printf '%%PDF-1.4\n2 0 obj<<>>endobj\ntrailer<<>>\n%%%%EOF\n' >"$T23/ok2.pdf"
+printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==' | base64 -d >"$T23/ok.png"
+printf '\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9' >"$T23/ok.jpg"
+printf 'texto simples\n' >"$T23/ok.txt"
+printf '<?php echo "x"; ?>\n' >"$T23/codigo.php"
+: >"$T23/vazio.pdf"
+pdf_grande() { { printf '%%PDF-1.4\n'; head -c $(($1 - 9)) /dev/zero; } >"$2"; }   # tamanho, arquivo
+pdf_grande 2097152 "$T23/2mb.pdf"
+pdf_grande 2097153 "$T23/2mb_mais1.pdf"
+pdf_grande 3145728 "$T23/3mb.pdf"
+pdf_grande 9437184 "$T23/9mb.pdf"
+confere "arquivo de teste de exatamente 2 MB" 2097152 "$(wc -c <"$T23/2mb.pdf" | tr -d ' ')"
+
+envia_anexo() { # título, arquivo, nome enviado ao servidor
+    req POST "$A" "${CAMPOS_T23[@]}" --form-string "titulo=$1" -F "anexo=@$2;filename=$3"
+}
+envia_anexo_utf8() { # igual a envia_anexo, mas o nome do arquivo vai por -K (preserva UTF-8 em qualquer sistema)
+    printf 'form = "anexo=@%s;filename=\\"%s\\""\n' "$2" "$3" >"$TMP/curl_utf8.cfg"
+    req POST "$A" "${CAMPOS_T23[@]}" --form-string "titulo=$1" -K "$TMP/curl_utf8.cfg"
+}
+ENVIA=envia_anexo
+# Cadastro com anexo válido: confere 201, anexo no formato acao_<16 hex>.<ext>, o GET ?id=,
+# o arquivo em app/uploads/ e o download pelo servidor (idênticos ao original).
+sobe_ok() { # descrição, arquivo, nome enviado, extensão armazenada, nome original esperado
+    "$ENVIA" "T23-TMP $1" "$2" "$3"
+    confere "$1 -> 201" 201 "$CODE"
+    guardar_criada
+    T23_ID="$(val 'd["acao"]["id"]')"
+    T23_ARQ="$(val 'd["acao"]["anexo"]["arquivo"]' | tr -d '"')"
+    T23_PARES+=("$T23_ID:$T23_ARQ")
+    campo "$1: arquivo acao_<16 hex>.$4" '__import__("re").fullmatch(r"acao_[0-9a-f]{16}\.'"$4"'", d["acao"]["anexo"]["arquivo"]) is not None' true
+    # compara o texto (não embute o nome na expressão Python: argumentos perdem UTF-8 no Windows)
+    confere "$1: nome_original" "\"$5\"" "$(val 'd["acao"]["anexo"]["nome_original"]')"
+    campo "$1: existe true e url" '[d["acao"]["anexo"]["existe"], d["acao"]["anexo"]["url"] == "../uploads/" + d["acao"]["anexo"]["arquivo"]]' '[true, true]'
+    req GET "$A?id=$T23_ID"
+    confere "$1: GET ?id= devolve o mesmo nome_original" "\"$5\"" "$(val 'd["acao"]["anexo"]["nome_original"]')"
+    campo "$1: GET ?id= devolve o mesmo arquivo e existe" '[d["acao"]["anexo"]["arquivo"] == "'"$T23_ARQ"'", d["acao"]["anexo"]["existe"]]' '[true, true]'
+    if [ -f "$UP/$T23_ARQ" ] && cmp -s "$2" "$UP/$T23_ARQ"; then ok "$1: arquivo em app/uploads/ idêntico ao original"; else falha "$1: arquivo em app/uploads/ idêntico ao original"; fi
+    curl -s -o "$TMP/baixado.bin" "$URL/uploads/$T23_ARQ"
+    if cmp -s "$2" "$TMP/baixado.bin"; then ok "$1: download pelo servidor idêntico"; else falha "$1: download pelo servidor idêntico"; fi
+}
+# Cadastro recusado: 422 só com campos.anexo, nenhum arquivo novo e nada gravado no banco.
+rejeita_anexo() { # descrição, arquivo, nome enviado, mensagem esperada
+    local antes t0
+    antes="$(lista_up)"; t0="$(total_acoes "$ID07")"
+    envia_anexo "T23-TMP rejeitado" "$2" "$3"
+    confere "$1 -> 422" 422 "$CODE"
+    campo "$1: mensagem" 'd["campos"]["anexo"]' "\"$4\""
+    campo "$1: só o campo anexo" 'list(d["campos"].keys())' '["anexo"]'
+    confere "$1: nenhum arquivo novo em app/uploads/" "$antes" "$(lista_up)"
+    confere "$1: nada gravado no banco" "$t0" "$(total_acoes "$ID07")"
+}
+
+MSG_TIPO="O anexo deve ser um arquivo PDF, PNG, JPG ou JPEG."
+MSG_2MB="O anexo deve ter no máximo 2 MB."
+
+# sem login: 401 (a sessão é encerrada só no fim; aqui usa um cookie jar vazio)
+CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST -F 'titulo=x' -F "anexo=@$T23/ok.pdf" "$URL$A")"
+confere "cadastro multipart com anexo sem sessão -> 401" 401 "$CODE"
+
+# sem anexo: multipart (campo ausente) e JSON continuam funcionando
+req POST "$A" "${CAMPOS_T23[@]}" --form-string "titulo=T23-TMP multipart sem anexo"
+confere "cadastro multipart sem anexo -> 201" 201 "$CODE"
+guardar_criada; ID_T23_SEM="$(val 'd["acao"]["id"]')"; T23_PARES+=("$ID_T23_SEM:")
+campo "multipart sem anexo: anexo null" 'd["acao"]["anexo"]' null
+post_json "$A" "{$O7,\"titulo\":\"T23-TMP json sem anexo\",$BASE}"
+confere "cadastro JSON sem anexo -> 201" 201 "$CODE"
+guardar_criada; T23_PARES+=("$(val 'd["acao"]["id"]'):")
+campo "JSON sem anexo: anexo null" 'd["acao"]["anexo"]' null
+
+# anexos válidos (inclui extensão em maiúsculas e exatamente 2 MB)
+sobe_ok "anexo PDF" "$T23/ok.pdf" "plano.pdf" pdf "plano.pdf"
+sobe_ok "anexo PNG" "$T23/ok.png" "grafico.png" png "grafico.png"
+sobe_ok "anexo JPG" "$T23/ok.jpg" "foto.jpg" jpg "foto.jpg"
+sobe_ok "anexo JPEG" "$T23/ok.jpg" "imagem.jpeg" jpeg "imagem.jpeg"
+sobe_ok "anexo .PDF maiusculo" "$T23/ok.pdf" "RELATORIO.PDF" pdf "RELATORIO.PDF"
+sobe_ok "anexo .JPG maiusculo" "$T23/ok.jpg" "FOTO.JPG" jpg "FOTO.JPG"
+sobe_ok "anexo de exatamente 2 MB" "$T23/2mb.pdf" "dois_mb.pdf" pdf "dois_mb.pdf"
+
+# dois cadastros com o mesmo nome original: nomes armazenados diferentes, nada sobrescrito
+sobe_ok "mesmo nome 1" "$T23/ok.pdf" "igual.pdf" pdf "igual.pdf"; ARQ_1="$T23_ARQ"
+sobe_ok "mesmo nome 2" "$T23/ok2.pdf" "igual.pdf" pdf "igual.pdf"; ARQ_2="$T23_ARQ"
+if [ "$ARQ_1" != "$ARQ_2" ]; then ok "mesmo nome original: nomes armazenados diferentes"; else falha "mesmo nome original: nomes armazenados diferentes"; fi
+if cmp -s "$T23/ok.pdf" "$UP/$ARQ_1" && cmp -s "$T23/ok2.pdf" "$UP/$ARQ_2"; then ok "mesmo nome original: nenhum sobrescreveu o outro"; else falha "mesmo nome original: nenhum sobrescreveu o outro"; fi
+
+# rejeições (422, nada gravado, nenhum arquivo novo)
+rejeita_anexo "anexo .txt" "$T23/ok.txt" "notas.txt" "$MSG_TIPO"
+rejeita_anexo "anexo .exe" "$T23/ok.txt" "programa.exe" "$MSG_TIPO"
+rejeita_anexo "anexo .zip" "$T23/ok.txt" "pacote.zip" "$MSG_TIPO"
+rejeita_anexo "anexo .php" "$T23/codigo.php" "shell.php" "$MSG_TIPO"
+rejeita_anexo "anexo sem extensão" "$T23/ok.pdf" "semextensao" "$MSG_TIPO"
+rejeita_anexo "anexo .pdf.exe" "$T23/ok.pdf" "plano.pdf.exe" "$MSG_TIPO"
+if php -r 'exit(class_exists("finfo") ? 0 : 1);' >/dev/null 2>&1; then
+    rejeita_anexo "código PHP renomeado para .pdf" "$T23/codigo.php" "falso.pdf" "$MSG_TIPO"
+    rejeita_anexo "texto renomeado para .png" "$T23/ok.txt" "falso.png" "$MSG_TIPO"
+else
+    echo "(extensão fileinfo ausente no PHP CLI: conferência do conteúdo com finfo ignorada)"
+fi
+rejeita_anexo "anexo vazio (0 bytes)" "$T23/vazio.pdf" "vazio.pdf" "O arquivo enviado está vazio."
+rejeita_anexo "anexo com 2 MB + 1 byte" "$T23/2mb_mais1.pdf" "grande.pdf" "$MSG_2MB"
+rejeita_anexo "anexo de 3 MB" "$T23/3mb.pdf" "tres_mb.pdf" "$MSG_2MB"
+rejeita_anexo "corpo acima do post_max_size (9 MB)" "$T23/9mb.pdf" "enorme.pdf" "$MSG_2MB"
+
+# dois arquivos em anexo[]
+antes="$(lista_up)"; t0="$(total_acoes "$ID07")"
+req POST "$A" "${CAMPOS_T23[@]}" --form-string "titulo=T23-TMP varios" -F "anexo[]=@$T23/ok.pdf;filename=a.pdf" -F "anexo[]=@$T23/ok2.pdf;filename=b.pdf"
+confere "dois arquivos em anexo[] -> 422" 422 "$CODE"
+campo "anexo[]: mensagem" 'd["campos"]["anexo"]' '"Envie apenas um arquivo por ação."'
+confere "anexo[]: nenhum arquivo novo em app/uploads/" "$antes" "$(lista_up)"
+confere "anexo[]: nada gravado no banco" "$t0" "$(total_acoes "$ID07")"
+
+# arquivo válido com campos inválidos: nada gravado, erros combinados quando aplicável
+antes="$(lista_up)"; t0="$(total_acoes "$ID07")"
+req POST "$A" "${CAMPOS_T23[@]}" --form-string "titulo=" -F "anexo=@$T23/ok.pdf;filename=valido.pdf"
+confere "arquivo válido + título vazio -> 422" 422 "$CODE"
+campo "arquivo válido + título vazio: só titulo" 'list(d["campos"].keys())' '["titulo"]'
+req POST "$A" "${CAMPOS_T23[@]}" --form-string "titulo=" -F "anexo=@$T23/ok.txt;filename=notas.txt"
+confere "arquivo inválido + título vazio -> 422" 422 "$CODE"
+campo "arquivo inválido + título vazio: erros combinados" 'sorted(d["campos"].keys())' '["anexo", "titulo"]'
+req POST "$A" --form-string "oferta_id=999999" --form-string "titulo=T23-TMP sem oferta" --form-string "descricao=d" \
+    --form-string "situacao=Planejada" --form-string "responsavel=R" --form-string "prazo=2027-01-01" -F "anexo=@$T23/ok.pdf;filename=valido.pdf"
+confere "arquivo válido + oferta inexistente -> 404" 404 "$CODE"
+confere "campos inválidos/oferta inexistente: nenhum arquivo novo" "$antes" "$(lista_up)"
+confere "campos inválidos/oferta inexistente: nada gravado no banco" "$t0" "$(total_acoes "$ID07")"
+
+# nomes problemáticos: o disco recebe nome seguro; o banco guarda só o basename limpo
+sobe_ok "nome ../../x.pdf" "$T23/ok.pdf" "../../x.pdf" pdf "x.pdf"
+if [ ! -e "$RAIZ/x.pdf" ] && [ ! -e "$RAIZ/app/x.pdf" ] && [ ! -e "$UP/x.pdf" ]; then ok "nome ../../x.pdf: nada gravado fora do nome seguro"; else falha "nome ../../x.pdf: nada gravado fora do nome seguro"; fi
+sobe_ok "nome a.php.pdf" "$T23/ok.pdf" "a.php.pdf" pdf "a.php.pdf"
+NOME_ACENTO="Relatório_ação_😀.pdf"
+ENVIA=envia_anexo_utf8; sobe_ok "nome com acentos e emoji (UTF-8)" "$T23/ok.pdf" "$NOME_ACENTO" pdf "$NOME_ACENTO"; ENVIA=envia_anexo
+NOME_LONGO="$(printf 'a%.0s' $(seq 1 400)).pdf"
+envia_anexo "T23-TMP nome longo" "$T23/ok.pdf" "$NOME_LONGO"
+confere "nome com 400 caracteres -> 201" 201 "$CODE"
+guardar_criada; T23_PARES+=("$(val 'd["acao"]["id"]'):$(val 'd["acao"]["anexo"]["arquivo"]' | tr -d '"')")
+campo "nome longo: 255 caracteres terminando em .pdf" '[len(d["acao"]["anexo"]["nome_original"]), d["acao"]["anexo"]["nome_original"].endswith(".pdf")]' '[255, true]'
+envia_anexo "T23-TMP nome de controle" "$T23/ok.pdf" $'\x01\x02.pdf'
+confere "nome só com caracteres de controle -> 201" 201 "$CODE"
+guardar_criada; T23_PARES+=("$(val 'd["acao"]["id"]'):$(val 'd["acao"]["anexo"]["arquivo"]' | tr -d '"')")
+campo "nome de controle: vira anexo.pdf" 'd["acao"]["anexo"]["nome_original"]' '"anexo.pdf"'
+
+# edição ainda não aceita arquivo: se vier, é ignorado sem erro
+antes="$(lista_up)"
+req POST "$A?id=$ID_T23_SEM" "${CAMPOS_T23[@]}" --form-string "titulo=T23-TMP multipart sem anexo" -F "anexo=@$T23/ok.pdf;filename=ignorado.pdf"
+confere "edição com arquivo -> 200 (arquivo ignorado)" 200 "$CODE"
+campo "edição com arquivo: anexo continua null" 'd["acao"]["anexo"]' null
+confere "edição com arquivo: nenhum arquivo novo em app/uploads/" "$antes" "$(lista_up)"
+
+# exclusão (T21): remove o arquivo físico criado pelos testes
+req GET "$A?id=${T23_PARES[2]%%:*}"; ARQ_DEL="$(val 'd["acao"]["anexo"]["arquivo"]' | tr -d '"')"
+req DELETE "$A?id=${T23_PARES[2]%%:*}"
+confere "DELETE de ação com anexo enviado -> 200" 200 "$CODE"
+campo "DELETE com anexo enviado: arquivo_removido true" 'd["arquivo_removido"]' true
+if [ ! -e "$UP/$ARQ_DEL" ]; then ok "DELETE com anexo enviado: arquivo físico removido"; else falha "DELETE com anexo enviado: arquivo físico removido"; fi
+FALHAS_DEL=0
+for par in "${T23_PARES[@]}"; do
+    [ "${par%%:*}" = "${T23_PARES[2]%%:*}" ] && continue
+    req DELETE "$A?id=${par%%:*}"
+    [ "$CODE" = "200" ] || FALHAS_DEL=$((FALHAS_DEL + 1))
+    [ -n "${par#*:}" ] && [ -e "$UP/${par#*:}" ] && FALHAS_DEL=$((FALHAS_DEL + 1))
+done
+confere "exclusão das demais ações de teste remove seus arquivos (falhas)" 0 "$FALHAS_DEL"
+
+# o .htaccess nunca é apagado nem tratado como anexo
+nova_t21 "htaccess"; php_t21 anexo "$T21_ID" ".htaccess" >/dev/null
+req DELETE "$A?id=$T21_ID"
+campo "anexo '.htaccess': arquivo_removido false" 'd["arquivo_removido"]' false
+confere "uploads volta exatamente ao estado inicial" "$UP_ANTES" "$(lista_up)"
+if [ -f "$UP/.htaccess" ] && [ -f "$UP/demo_plano_acao.pdf" ] && [ -f "$UP/demo_registro_oficina.png" ]; then ok ".htaccess e arquivos demo intactos"; else falha ".htaccess e arquivos demo intactos"; fi
+confere "nada novo criado em app/ (fora de uploads)" "$APP_ANTES" "$(ls -A "$RAIZ/app" | LC_ALL=C sort)"
 
 # ---------- e) comparação com o CSV ----------
 if [ -n "$CSV" ] && [ -r "$CSV" ]; then
