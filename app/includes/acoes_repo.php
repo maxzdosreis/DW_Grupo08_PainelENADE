@@ -63,13 +63,12 @@ function formatar_acao(array $linha): array
 {
     $anexo = null;
     if ($linha['anexo_arquivo'] !== null && $linha['anexo_arquivo'] !== '') {
-        $nome = basename(str_replace('\\', '/', $linha['anexo_arquivo']));
-        // Caminho seguro dentro de app/uploads/ (null se o nome armazenado for suspeito).
+        $nome = $linha['anexo_arquivo'];
         $caminho = caminho_seguro_upload($nome);
         $anexo = [
             'nome_original' => $linha['anexo_nome_original'],
             'arquivo' => $nome,
-            'url' => '../uploads/' . $nome,
+            'url' => $caminho !== null ? '../uploads/' . $nome : null,
             'existe' => $caminho !== null && file_exists($caminho),
         ];
     }

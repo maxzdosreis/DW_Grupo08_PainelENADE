@@ -90,11 +90,11 @@ limpar() {
             echo "Ações de teste da T20 removidas do banco ($(cat "$TMP/limpeza.txt") linha(s))."
         else
             echo "AVISO: não foi possível remover as ações de teste (ids: ${CRIADAS[*]:-nenhum})." >&2
-            echo "       Apague no banco: DELETE FROM acao WHERE titulo LIKE 'T20-TMP%' OR titulo LIKE 'T21-TMP%' OR titulo LIKE 'T22-TMP%' OR titulo LIKE 'T23-TMP%';" >&2
+            echo "       Apague no banco: DELETE FROM acao WHERE titulo LIKE 'T20-TMP%' OR titulo LIKE 'T21-TMP%' OR titulo LIKE 'T22-TMP%' OR titulo LIKE 'T23-TMP%' OR titulo LIKE 'T24-TMP%';" >&2
         fi
     fi
     # arquivos temporários da T21 (nunca mexe nos demo_*)
-    rm -f "$RAIZ"/app/uploads/teste_t21_* "$RAIZ"/app/uploads/.teste_t21_* "$RAIZ/app/sentinela_t21.txt"
+    rm -f "$RAIZ"/app/uploads/teste_t21_* "$RAIZ"/app/uploads/.teste_t21_* "$RAIZ/app/sentinela_t21.txt" "$RAIZ/app/uploads/acao_ffffffffffffffff.pdf"
     # arquivos acao_* criados pelos testes da T23 que sobraram (só os que não existiam antes)
     if [ -f "$TMP/up_antes.txt" ]; then
         for f in "$RAIZ"/app/uploads/acao_*; do
@@ -168,8 +168,8 @@ foreach (array_slice($argv, 2) as $id) {
         $total += $porId->rowCount();
     }
 }
-$porTitulo = $pdo->prepare('DELETE FROM acao WHERE titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ?');
-$porTitulo->execute(['T20-TMP%', 'T21-TMP%', 'T22-TMP%', 'T23-TMP%']);
+$porTitulo = $pdo->prepare('DELETE FROM acao WHERE titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ?');
+$porTitulo->execute(['T20-TMP%', 'T21-TMP%', 'T22-TMP%', 'T23-TMP%', 'T24-TMP%']);
 echo $total + $porTitulo->rowCount();
 PHP
     php "${opts[@]}" "$TMP/limpar_t20.php" "$RAIZ" "$@"
@@ -197,6 +197,60 @@ if ($argv[2] === 'anexo') {
 }
 PHP
     php "${opts[@]}" "$TMP/t21.php" "$RAIZ" "$@"
+}
+
+# Acesso direto ao banco para a T24 (lê as colunas CRUAS e cria linhas de teste "T24-TMP").
+#   php_t24 raw ID               -> JSON com nome, arquivo, nulos e tamanho em caracteres
+#   php_t24 inconsistente OFERTA -> insere 2 ações de teste (arquivo inexistente e '../x.pdf'); imprime os ids
+#   php_t24 meia OFERTA          -> tenta gravar só uma coluna: imprime REJEITADO, ACEITO ou SEM_CHECK
+php_t24() {
+    local opts=()
+    if ! php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);' >/dev/null 2>&1; then
+        opts=(-d extension=pdo_mysql)
+    fi
+    cat >"$TMP/t24.php" <<'PHP'
+<?php
+error_reporting(E_ALL);
+require $argv[1] . '/app/config/config.php';
+$pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET,
+    DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$ins = "INSERT INTO acao (oferta_id, titulo, descricao, situacao, responsavel, prazo, anexo_nome_original, anexo_arquivo)
+        VALUES (?, ?, 'teste', 'Planejada', 'Teste', '2030-01-01', ?, ?)";
+if ($argv[2] === 'raw') {
+    $st = $pdo->prepare('SELECT anexo_nome_original AS nome, anexo_arquivo AS arquivo,
+        anexo_nome_original IS NULL AS nome_nulo, anexo_arquivo IS NULL AS arquivo_nulo,
+        CHAR_LENGTH(anexo_nome_original) AS nome_len FROM acao WHERE id = ?');
+    $st->execute([(int) $argv[3]]);
+    echo json_encode($st->fetch(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE);
+} elseif ($argv[2] === 'inconsistente') {
+    $st = $pdo->prepare($ins);
+    $ids = [];
+    foreach ([['T24-TMP arquivo inexistente', 'fantasma.pdf', 'acao_0000000000000000.pdf'],
+              ['T24-TMP caminho suspeito', 'x.pdf', '../x.pdf']] as $l) {
+        $st->execute([(int) $argv[3], $l[0], $l[1], $l[2]]);
+        $ids[] = $pdo->lastInsertId();
+    }
+    echo implode(' ', $ids);
+} elseif ($argv[2] === 'meia') {
+    $tem = $pdo->query("SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'ck_acao_anexo'")->fetchColumn();
+    try {
+        $pdo->prepare($ins)->execute([(int) $argv[3], 'T24-TMP meia', 'so_nome.pdf', null]);
+        echo $tem ? 'ACEITO' : 'SEM_CHECK';
+    } catch (PDOException $e) {
+        echo 'REJEITADO';
+    }
+}
+PHP
+    php "${opts[@]}" "$TMP/t24.php" "$RAIZ" "$@"
+}
+verificador() { # roda scripts/verificar_anexos.php; define VER_COD e VER_SAIDA
+    local opts=()
+    if ! php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);' >/dev/null 2>&1; then
+        opts=(-d extension=pdo_mysql)
+    fi
+    VER_SAIDA="$(php "${opts[@]}" "$RAIZ/scripts/verificar_anexos.php" 2>&1)"
+    VER_COD=$?
 }
 
 if [ $EXTRAS -eq 1 ] && [ "${CONFIRMA_BANCO_DE_TESTE:-}" != "1" ]; then
@@ -1099,6 +1153,111 @@ campo "anexo '.htaccess': arquivo_removido false" 'd["arquivo_removido"]' false
 confere "uploads volta exatamente ao estado inicial" "$UP_ANTES" "$(lista_up)"
 if [ -f "$UP/.htaccess" ] && [ -f "$UP/demo_plano_acao.pdf" ] && [ -f "$UP/demo_registro_oficina.png" ]; then ok ".htaccess e arquivos demo intactos"; else falha ".htaccess e arquivos demo intactos"; fi
 confere "nada novo criado em app/ (fora de uploads)" "$APP_ANTES" "$(ls -A "$RAIZ/app" | LC_ALL=C sort)"
+
+# ---------- k) anexo: persistência no banco (T24) ----------
+# Confere que nome original e nome armazenado são gravados JUNTOS e lidos de volta iguais
+# (comparando a API com as colunas cruas do banco) e roda scripts/verificar_anexos.php.
+# Ações de teste "T24-TMP"; tudo é removido no fim. Ações e arquivos demo não são tocados.
+echo "-- k) anexo: persistência no banco (T24) --"
+# remove já as ações "T2x-TMP" das seções anteriores (o verificador olha o banco inteiro)
+php_limpar_t20 "${CRIADAS[@]}" >/dev/null 2>&1
+T24_IDS=()
+UP_K_ANTES="$(lista_up)"
+confere_raw() { # descrição, id, nome original esperado, arquivo esperado ("" = as duas colunas NULL)
+    local raw
+    raw="$(php_t24 raw "$2")"
+    if [ -z "$4" ]; then
+        confere "$1: banco com as duas colunas NULL" '[true, true]' "$(printf '%s' "$raw" | jget '[bool(int(d["nome_nulo"])), bool(int(d["arquivo_nulo"]))]')"
+    else
+        confere "$1: banco grava nome original" "\"$3\"" "$(printf '%s' "$raw" | jget 'd["nome"]')"
+        confere "$1: banco grava nome armazenado" "\"$4\"" "$(printf '%s' "$raw" | jget 'd["arquivo"]')"
+    fi
+}
+envia_t24() { # título, arquivo, nome (UTF-8 via -K); define T24_ID e T24_ARQ
+    ENVIA=envia_anexo_utf8; "$ENVIA" "$1" "$2" "$3"; ENVIA=envia_anexo
+    guardar_criada
+    T24_ID="$(val 'd["acao"]["id"]')"
+    T24_ARQ="$(val 'd["acao"]["anexo"]["arquivo"]' | tr -d '"')"
+    T24_IDS+=("$T24_ID")
+}
+
+# a) cadastro com anexo: API == banco cru, nas duas leituras
+envia_t24 "T24-TMP com anexo" "$T23/ok.pdf" "relatório.pdf"
+confere "T24 cadastro com anexo -> 201" 201 "$CODE"
+confere_raw "T24 com anexo" "$T24_ID" "relatório.pdf" "$T24_ARQ"
+campo "T24 com anexo: arquivo acao_<16 hex>.pdf" '__import__("re").fullmatch(r"acao_[0-9a-f]{16}\.pdf", d["acao"]["anexo"]["arquivo"]) is not None' true
+req GET "$A?id=$T24_ID"
+confere "T24 GET ?id= nome_original" '"relatório.pdf"' "$(val 'd["acao"]["anexo"]["nome_original"]')"
+campo "T24 GET ?id= arquivo, url e existe" '[d["acao"]["anexo"]["arquivo"] == "'"$T24_ARQ"'", d["acao"]["anexo"]["url"] == "../uploads/'"$T24_ARQ"'", d["acao"]["anexo"]["existe"]]' '[true, true, true]'
+req GET "$A?oferta_id=$ID07"
+confere "T24 GET ?oferta_id= nome_original" '"relatório.pdf"' "$(val '[a["anexo"]["nome_original"] for a in d["acoes"] if a["id"] == '"$T24_ID"'][0]')"
+campo "T24 GET ?oferta_id= arquivo e existe" '[[a["anexo"]["arquivo"] == "'"$T24_ARQ"'", a["anexo"]["existe"]] for a in d["acoes"] if a["id"] == '"$T24_ID"'][0]' '[true, true]'
+
+# b) cadastro sem anexo (multipart e JSON): NULL, nunca string vazia
+req POST "$A" "${CAMPOS_T23[@]}" --form-string "titulo=T24-TMP multipart sem anexo"
+confere "T24 multipart sem anexo -> 201" 201 "$CODE"
+guardar_criada; T24_ID="$(val 'd["acao"]["id"]')"; T24_IDS+=("$T24_ID")
+confere_raw "T24 multipart sem anexo" "$T24_ID" "" ""
+post_json "$A" "{$O7,\"titulo\":\"T24-TMP json sem anexo\",$BASE}"
+confere "T24 JSON sem anexo -> 201" 201 "$CODE"
+guardar_criada; T24_ID="$(val 'd["acao"]["id"]')"; T24_IDS+=("$T24_ID")
+confere_raw "T24 JSON sem anexo" "$T24_ID" "" ""
+
+# c) acentos e emoji
+NOME_T24="Relatório_ação_😀_ç.pdf"
+envia_t24 "T24-TMP acentos e emoji" "$T23/ok.pdf" "$NOME_T24"
+confere "T24 nome com acentos e emoji -> 201" 201 "$CODE"
+confere_raw "T24 acentos e emoji" "$T24_ID" "$NOME_T24" "$T24_ARQ"
+req GET "$A?id=$T24_ID"
+confere "T24 acentos e emoji: GET devolve o mesmo nome" "\"$NOME_T24\"" "$(val 'd["acao"]["anexo"]["nome_original"]')"
+
+# d) 255 caracteres multibyte (cerca de 758 bytes) cabem inteiros; 256 viram 255 com a extensão
+N255="$(repu "ã" 125)$(repu "😀" 126).pdf"
+envia_t24 "T24-TMP 255 chars" "$T23/ok.pdf" "$N255"
+confere "T24 nome de 255 caracteres multibyte -> 201" 201 "$CODE"
+confere_raw "T24 255 caracteres" "$T24_ID" "$N255" "$T24_ARQ"
+confere "T24 255 caracteres: CHAR_LENGTH no banco" 255 "$(php_t24 raw "$T24_ID" | jget 'd["nome_len"]')"
+N256="$(repu "ã" 126)$(repu "😀" 126).pdf"
+envia_t24 "T24-TMP 256 chars" "$T23/ok.pdf" "$N256"
+confere "T24 nome de 256 caracteres -> 201" 201 "$CODE"
+campo "T24 256 caracteres: gravado com 255 e termina em .pdf" '[len(d["acao"]["anexo"]["nome_original"]), d["acao"]["anexo"]["nome_original"].endswith(".pdf")]' '[255, true]'
+confere "T24 256 caracteres: CHAR_LENGTH no banco" 255 "$(php_t24 raw "$T24_ID" | jget 'd["nome_len"]')"
+
+# e) CHECK: gravar só uma das colunas deve ser recusado pelo banco
+RES_META="$(php_t24 meia "$ID07")"
+case "$RES_META" in
+    REJEITADO) ok "T24 CHECK ck_acao_anexo recusa só uma coluna preenchida" ;;
+    SEM_CHECK) echo "(aviso: banco sem ck_acao_anexo — versão sem CHECK ou estrutura antiga; teste ignorado)" ;;
+    *) falha "T24 CHECK ck_acao_anexo recusa só uma coluna preenchida" "resultado: $RES_META" ;;
+esac
+
+# f) verificador: estado limpo -> OK
+verificador
+confere "T24 verificador no estado consistente: código 0" 0 "$VER_COD"
+case "$VER_SAIDA" in *"RESULTADO: OK"*) ok "T24 verificador imprime RESULTADO: OK" ;; *) falha "T24 verificador imprime RESULTADO: OK" "$VER_SAIDA" ;; esac
+
+# g) estado inconsistente de teste: arquivo inexistente + caminho suspeito + arquivo solto
+INC_IDS="$(php_t24 inconsistente "$ID07")"
+for i in $INC_IDS; do CRIADAS+=("$i"); done
+printf '%%PDF-1.4\n' >"$UP/acao_ffffffffffffffff.pdf"
+verificador
+if [ "$VER_COD" -ne 0 ]; then ok "T24 verificador acusa o estado inconsistente (código $VER_COD)"; else falha "T24 verificador acusa o estado inconsistente" "código 0"; fi
+case "$VER_SAIDA" in *"acao_0000000000000000.pdf"*) ok "T24 verificador A: arquivo inexistente reportado" ;; *) falha "T24 verificador A: arquivo inexistente reportado" "$VER_SAIDA" ;; esac
+case "$VER_SAIDA" in *"acao_ffffffffffffffff.pdf"*) ok "T24 verificador B: arquivo solto reportado" ;; *) falha "T24 verificador B: arquivo solto reportado" "$VER_SAIDA" ;; esac
+case "$VER_SAIDA" in *"../x.pdf"*) ok "T24 verificador D: valor suspeito reportado" ;; *) falha "T24 verificador D: valor suspeito reportado" "$VER_SAIDA" ;; esac
+case "$VER_SAIDA" in *"RESULTADO: 3 problema(s)"*) ok "T24 verificador: resumo com 3 problemas" ;; *) falha "T24 verificador: resumo com 3 problemas" "$VER_SAIDA" ;; esac
+if [ -e "$UP/acao_ffffffffffffffff.pdf" ]; then ok "T24 verificador não apagou o arquivo solto (somente leitura)"; else falha "T24 verificador não apagou o arquivo solto"; fi
+
+# limpeza do estado inconsistente e das ações de teste -> verificador volta a OK
+rm -f "$UP/acao_ffffffffffffffff.pdf"
+for i in $INC_IDS "${T24_IDS[@]}"; do req DELETE "$A?id=$i"; done
+verificador
+confere "T24 verificador após a limpeza: código 0" 0 "$VER_COD"
+case "$VER_SAIDA" in *"RESULTADO: OK"*) ok "T24 verificador após a limpeza: RESULTADO: OK" ;; *) falha "T24 verificador após a limpeza: RESULTADO: OK" "$VER_SAIDA" ;; esac
+confere "T24 uploads volta ao estado anterior" "$UP_K_ANTES" "$(lista_up)"
+if [ -f "$UP/demo_plano_acao.pdf" ] && [ -f "$UP/demo_registro_oficina.png" ]; then ok "T24 arquivos demo intactos"; else falha "T24 arquivos demo intactos"; fi
+req GET "$A?oferta_id=$ID07"
+campo "T24 ações demo de O07 intactas (ids 1 e 3)" '[a["id"] for a in d["acoes"] if not a["titulo"].startswith("T2")]' '[1, 3]'
 
 # ---------- e) comparação com o CSV ----------
 if [ -n "$CSV" ] && [ -r "$CSV" ]; then

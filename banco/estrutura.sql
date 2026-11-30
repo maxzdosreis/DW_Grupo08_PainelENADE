@@ -74,5 +74,6 @@ CREATE TABLE acao (
     anexo_arquivo       VARCHAR(255) NULL,
     criado_em           TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    CONSTRAINT fk_acao_oferta FOREIGN KEY (oferta_id) REFERENCES oferta (id) ON DELETE CASCADE
+    CONSTRAINT fk_acao_oferta FOREIGN KEY (oferta_id) REFERENCES oferta (id) ON DELETE CASCADE,
+    CONSTRAINT ck_acao_anexo CHECK ((anexo_nome_original IS NULL) = (anexo_arquivo IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

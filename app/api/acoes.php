@@ -155,7 +155,7 @@ function tratar_post()
                 $anexo !== null ? $anexo['nome_original'] : null,
                 $nomeArmazenado
             );
-        } catch (PDOException $e) {
+        } catch (Throwable $e) {
             if ($nomeArmazenado !== null) {
                 remover_arquivo_upload($nomeArmazenado);
             }
