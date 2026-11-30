@@ -24,7 +24,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
         break;
     default:
         header('Allow: GET, POST, DELETE');
-        responder_json(['ok' => false, 'erro' => 'Método não permitido.'], 405);
+        responder_json(['ok' => false, 'erro' => 'Operação não permitida.'], 405);
         break;
 }
 
@@ -37,10 +37,10 @@ function tratar_get()
         $campos = [];
         foreach (['id' => $id, 'oferta_id' => $ofertaId] as $nome => $v) {
             if ($v === false) {
-                $campos[$nome] = 'Informe um número inteiro positivo.';
+                $campos[$nome] = 'Valor inválido. Recarregue a página e tente novamente.';
             }
         }
-        responder_422('Dados inválidos. Recarregue a página e tente novamente.', $campos);
+        responder_422('Os dados enviados são inválidos. Recarregue a página e tente novamente.', $campos);
         return;
     }
     if ($id === null && $ofertaId === null) {
@@ -84,7 +84,7 @@ function tratar_post()
 {
     $id = ler_inteiro_query('id');
     if ($id === false) {
-        responder_422('Dados inválidos. Recarregue a página e tente novamente.', ['id' => 'Informe um número inteiro positivo.']);
+        responder_422('Os dados enviados são inválidos. Recarregue a página e tente novamente.', ['id' => 'Valor inválido. Recarregue a página e tente novamente.']);
         return;
     }
 
@@ -211,12 +211,12 @@ function editar_acao(PDO $pdo, int $id, array $acaoAtual, array $limpos, ?array 
                 $caminho = caminho_seguro_upload($antigo);
                 if ($caminho !== null && is_file($caminho) && !remover_arquivo_upload($antigo)) {
                     error_log('Ação ' . $id . ' atualizada, mas o anexo anterior "' . $antigo . '" não pôde ser removido.');
-                    $aviso = 'A ação foi atualizada, mas o arquivo anterior não pôde ser removido do disco.';
+                    $aviso = 'A ação foi atualizada, mas o anexo anterior não pôde ser removido do servidor.';
                 }
             }
         } catch (Throwable $e) {
             error_log('Ação ' . $id . ' atualizada, mas falhou ao remover o anexo anterior: ' . $e->getMessage());
-            $aviso = 'A ação foi atualizada, mas o arquivo anterior não pôde ser removido do disco.';
+            $aviso = 'A ação foi atualizada, mas o anexo anterior não pôde ser removido do servidor.';
         }
     }
 
@@ -238,7 +238,7 @@ function salvar_anexo_ou_responder_500(array $anexo): ?string
         return salvar_upload_anexo($anexo);
     } catch (Throwable $e) {
         error_log('Erro ao salvar anexo: ' . $e->getMessage());
-        responder_json(['ok' => false, 'erro' => 'Não foi possível salvar o arquivo. Tente novamente.'], 500);
+        responder_json(['ok' => false, 'erro' => 'Não foi possível salvar o anexo. Tente novamente.'], 500);
         return null;
     }
 }
@@ -251,7 +251,7 @@ function tratar_delete()
     // e a resposta traz o campo "aviso". Ver README, seção 7.
     $id = ler_inteiro_query('id');
     if ($id === null || $id === false) {
-        responder_422('Dados inválidos. Recarregue a página e tente novamente.', ['id' => 'Informe um número inteiro positivo.']);
+        responder_422('Os dados enviados são inválidos. Recarregue a página e tente novamente.', ['id' => 'Valor inválido. Recarregue a página e tente novamente.']);
         return;
     }
 
@@ -277,7 +277,7 @@ function tratar_delete()
             $arquivoRemovido = remover_arquivo_upload($arquivo);
             if (!$arquivoRemovido) {
                 error_log('Ação ' . $id . ' excluída, mas o anexo "' . $arquivo . '" não pôde ser removido.');
-                $aviso = 'A ação foi excluída, mas o arquivo anexo não pôde ser removido do disco.';
+                $aviso = 'A ação foi excluída, mas o anexo não pôde ser removido do servidor.';
             }
         }
 

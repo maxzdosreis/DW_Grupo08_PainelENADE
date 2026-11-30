@@ -18,11 +18,11 @@ const MSG = {
   situacao: 'Informe a situação da ação.',
   situacaoInvalida: 'Situação inválida. Use Planejada, Em andamento ou Concluída.',
   prazo: 'Informe o prazo da ação.',
-  prazoInvalido: 'Informe uma data válida no formato AAAA-MM-DD.',
+  prazoInvalido: 'Informe uma data válida.',
   prazoFaixa: 'Informe um prazo entre 2000 e 2100.',
   anexoTipo: 'O anexo deve ser um arquivo PDF, PNG, JPG ou JPEG.',
   anexoTamanho: 'O anexo deve ter no máximo 2 MB.',
-  anexoVazio: 'O arquivo enviado está vazio.',
+  anexoVazio: 'O anexo enviado está vazio.',
   anexoEscolher: 'Escolha o arquivo que substituirá o atual.',
 }
 
@@ -165,6 +165,7 @@ export default function FormularioAcao({
   function mudar(campo, valor) {
     setValores((v) => ({ ...v, [campo]: valor }))
     if (erros[campo]) setErros((e) => ({ ...e, [campo]: undefined }))
+    setErroGeral('')
   }
 
   function mudarModo(modo) {
@@ -229,7 +230,8 @@ export default function FormularioAcao({
     const noFormulario = {}
     const restantes = []
     for (const [nome, texto] of Object.entries(campos)) {
-      if (ORDEM_CAMPOS.includes(nome)) noFormulario[nome] = String(texto)
+      if (nome === 'anexo' && !mostrarArquivo) restantes.push(String(texto))
+      else if (ORDEM_CAMPOS.includes(nome)) noFormulario[nome] = String(texto)
       else restantes.push(String(texto))
     }
     setErros(noFormulario)
@@ -401,6 +403,8 @@ export default function FormularioAcao({
                         name={`${base}-modo-anexo`}
                         id={idCampo(`modo-${valor}`)}
                         value={valor}
+                        aria-invalid={erros.remover_anexo ? 'true' : undefined}
+                        aria-describedby={erros.remover_anexo ? `${idCampo('remover_anexo')}-erro` : undefined}
                         checked={modoAnexo === valor}
                         onChange={() => mudarModo(valor)}
                       />

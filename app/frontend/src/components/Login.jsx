@@ -75,9 +75,7 @@ export default function Login({ aoEntrar, mensagem, aoFecharMensagem }) {
           )}
 
           {mensagem && mensagem.tipo === 'aviso' && !erroServidor && (
-            <div className="alert alert-warning" role="status">
-              {mensagem.texto}
-            </div>
+            <AlertaSucesso texto={mensagem.texto} onFechar={aoFecharMensagem} variante="warning" />
           )}
 
           {erroServidor && (
@@ -97,7 +95,7 @@ export default function Login({ aoEntrar, mensagem, aoFecharMensagem }) {
                 {...propsCampo('login')}
                 autoComplete="username"
                 value={usuario}
-                onChange={(e) => setUsuario(e.target.value)}
+                onChange={(e) => { setUsuario(e.target.value); setErroServidor('') }}
                 disabled={enviando}
               />
               {erros.login && (
@@ -115,7 +113,7 @@ export default function Login({ aoEntrar, mensagem, aoFecharMensagem }) {
                 {...propsCampo('senha')}
                 autoComplete="current-password"
                 value={senha}
-                onChange={(e) => setSenha(e.target.value)}
+                onChange={(e) => { setSenha(e.target.value); setErroServidor('') }}
                 disabled={enviando}
               />
               {erros.senha && (

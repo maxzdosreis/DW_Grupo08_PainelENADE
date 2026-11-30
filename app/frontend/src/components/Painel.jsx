@@ -113,7 +113,7 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
       return
     }
 
-    const lista = r.dados.ofertas
+    const lista = Array.isArray(r.dados.ofertas) ? r.dados.ofertas : []
     setOfertas(lista)
     setRecorte(r.dados.recorte)
 
@@ -163,6 +163,8 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
     setSaindo(false)
     if (r.ok) {
       onSair()
+    } else if (r.status === 401) {
+      onSessaoExpirada()
     } else {
       setErroSair(r.dados.erro || 'Não foi possível sair. Tente novamente.')
     }

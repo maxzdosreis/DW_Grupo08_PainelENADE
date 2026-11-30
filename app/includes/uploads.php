@@ -77,9 +77,9 @@ const ANEXO_EXTENSOES = [
 
 const MSG_ANEXO_TIPO = 'O anexo deve ser um arquivo PDF, PNG, JPG ou JPEG.';
 const MSG_ANEXO_TAMANHO = 'O anexo deve ter no máximo 2 MB.';
-const MSG_ANEXO_VAZIO = 'O arquivo enviado está vazio.';
-const MSG_ANEXO_FALHA = 'Não foi possível enviar o arquivo. Tente novamente.';
-const MSG_ANEXO_VARIOS = 'Envie apenas um arquivo por ação.';
+const MSG_ANEXO_VAZIO = 'O anexo enviado está vazio.';
+const MSG_ANEXO_FALHA = 'Não foi possível enviar o anexo. Tente novamente.';
+const MSG_ANEXO_VARIOS = 'Envie apenas um anexo por ação.';
 const MSG_ANEXO_CONFLITO = 'Escolha substituir ou remover o anexo, não as duas coisas.';
 
 function garantir_pasta_uploads(): bool
