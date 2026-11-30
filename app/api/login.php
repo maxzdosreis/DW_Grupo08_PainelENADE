@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../includes/resposta.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/validacao.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');
@@ -15,13 +16,13 @@ if (!is_array($entrada)) {
     $entrada = $_POST;
 }
 
-$login = trim((string) ($entrada['login'] ?? ''));
-$senha = (string) ($entrada['senha'] ?? '');
-
-if ($login === '' || $senha === '') {
-    responder_json(['ok' => false, 'erro' => 'Informe o login e a senha.'], 422);
+[$erros, $limpos] = validar_login($entrada);
+if ($erros) {
+    responder_422(reset($erros), $erros);
     exit;
 }
+$login = $limpos['login'];
+$senha = $limpos['senha'];
 
 try {
     $pdo = conectar();

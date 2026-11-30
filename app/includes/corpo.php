@@ -7,7 +7,11 @@ function ler_corpo_requisicao()
     $tipo = strtolower($_SERVER['CONTENT_TYPE'] ?? '');
 
     if (strpos($tipo, 'application/json') === 0) {
-        $dados = json_decode(file_get_contents('php://input'), true);
+        $bruto = file_get_contents('php://input');
+        if (trim($bruto) === '' || trim($bruto) === 'null') {
+            return [];
+        }
+        $dados = json_decode($bruto, true);
         if (!is_array($dados)) {
             responder_json(['ok' => false, 'erro' => 'Corpo da requisição inválido.'], 400);
             exit;

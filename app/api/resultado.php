@@ -26,13 +26,13 @@ function para_float($valor)
 
 $ofertaId = ler_inteiro_query('oferta_id');
 if ($ofertaId === null || $ofertaId === false) {
-    responder_json(['ok' => false, 'erro' => 'Informe oferta_id como um número inteiro positivo.'], 422);
+    responder_422('Informe oferta_id como um número inteiro positivo.', ['oferta_id' => 'Informe um número inteiro positivo.']);
     exit;
 }
 
 $ano = ler_inteiro_query('ano', 4);
 if ($ano === false) {
-    responder_json(['ok' => false, 'erro' => 'O ano deve ter 4 dígitos (ex.: 2015).'], 422);
+    responder_422('O ano deve ter 4 dígitos (ex.: 2015).', ['ano' => 'Informe o ano com 4 dígitos (ex.: 2015).']);
     exit;
 }
 
