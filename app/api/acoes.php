@@ -88,7 +88,7 @@ function tratar_post()
         return;
     }
 
-    if ($id === null && limite_post_excedido()) {
+    if (limite_post_excedido()) {
         responder_422('Corrija os campos indicados.', ['anexo' => MSG_ANEXO_TAMANHO]);
         return;
     }
@@ -98,18 +98,29 @@ function tratar_post()
     try {
         $pdo = conectar();
 
-        if ($id !== null && buscar_acao($pdo, $id) === null) {
-            responder_json(['ok' => false, 'erro' => 'Ação não encontrada.'], 404);
-            return;
+        $acaoAtual = null;
+        if ($id !== null) {
+            $acaoAtual = buscar_acao($pdo, $id);
+            if ($acaoAtual === null) {
+                responder_json(['ok' => false, 'erro' => 'Ação não encontrada.'], 404);
+                return;
+            }
         }
 
         [$erros, $limpos] = validar_acao($corpo, $id === null);
 
-        $anexo = null;
-        if ($id === null) {
-            [$erroAnexo, $anexo] = processar_upload_anexo($_FILES['anexo'] ?? []);
-            if ($erroAnexo !== null) {
-                $erros['anexo'] = $erroAnexo;
+        [$erroAnexo, $anexo] = processar_upload_anexo($_FILES['anexo'] ?? []);
+        if ($erroAnexo !== null) {
+            $erros['anexo'] = $erroAnexo;
+        }
+
+        $remover = false;
+        if ($id !== null) {
+            [$erroRemover, $remover] = ler_remover_anexo($corpo);
+            if ($erroRemover !== null) {
+                $erros['remover_anexo'] = $erroRemover;
+            } elseif ($remover && $anexo !== null) {
+                $erros['anexo'] = MSG_ANEXO_CONFLITO;
             }
         }
 
@@ -123,12 +134,7 @@ function tratar_post()
         }
 
         if ($id !== null) {
-            atualizar_acao($pdo, $id, $limpos);
-            responder_json([
-                'ok' => true,
-                'mensagem' => 'Ação atualizada com sucesso.',
-                'acao' => formatar_acao(buscar_acao($pdo, $id)),
-            ]);
+            editar_acao($pdo, $id, $acaoAtual, $limpos, $anexo, $remover);
             return;
         }
 
@@ -139,11 +145,8 @@ function tratar_post()
 
         $nomeArmazenado = null;
         if ($anexo !== null) {
-            try {
-                $nomeArmazenado = salvar_upload_anexo($anexo);
-            } catch (Throwable $e) {
-                error_log('Erro ao salvar anexo: ' . $e->getMessage());
-                responder_json(['ok' => false, 'erro' => 'Não foi possível salvar o arquivo.'], 500);
+            $nomeArmazenado = salvar_anexo_ou_responder_500($anexo);
+            if ($nomeArmazenado === null) {
                 return;
             }
         }
@@ -173,6 +176,72 @@ function tratar_post()
     }
 }
 
+function editar_acao(PDO $pdo, int $id, array $acaoAtual, array $limpos, ?array $anexo, bool $remover)
+{
+    $antigo = (string) $acaoAtual['anexo_arquivo'];
+    $novoArquivo = null;
+    $alteracao = 'manter';
+    $resultado = 'nenhuma_alteracao';
+
+    if ($anexo !== null) {
+        $novoArquivo = salvar_anexo_ou_responder_500($anexo);
+        if ($novoArquivo === null) {
+            return;
+        }
+        $alteracao = ['nome_original' => $anexo['nome_original'], 'arquivo' => $novoArquivo];
+        $resultado = $antigo !== '' ? 'substituido' : 'adicionado';
+    } elseif ($remover && $antigo !== '') {
+        $alteracao = 'remover';
+        $resultado = 'removido';
+    }
+
+    try {
+        atualizar_acao($pdo, $id, $limpos, $alteracao);
+    } catch (Throwable $e) {
+        if ($novoArquivo !== null) {
+            remover_arquivo_upload($novoArquivo);
+        }
+        throw $e;
+    }
+
+    $aviso = null;
+    if ($antigo !== '' && $resultado !== 'nenhuma_alteracao') {
+        try {
+            if (contar_acoes_com_arquivo($pdo, $antigo, $id) === 0) {
+                $caminho = caminho_seguro_upload($antigo);
+                if ($caminho !== null && is_file($caminho) && !remover_arquivo_upload($antigo)) {
+                    error_log('Ação ' . $id . ' atualizada, mas o anexo anterior "' . $antigo . '" não pôde ser removido.');
+                    $aviso = 'A ação foi atualizada, mas o arquivo anterior não pôde ser removido do disco.';
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('Ação ' . $id . ' atualizada, mas falhou ao remover o anexo anterior: ' . $e->getMessage());
+            $aviso = 'A ação foi atualizada, mas o arquivo anterior não pôde ser removido do disco.';
+        }
+    }
+
+    $resposta = [
+        'ok' => true,
+        'mensagem' => 'Ação atualizada com sucesso.',
+        'acao' => formatar_acao(buscar_acao($pdo, $id)),
+        'anexo_resultado' => $resultado,
+    ];
+    if ($aviso !== null) {
+        $resposta['aviso'] = $aviso;
+    }
+    responder_json($resposta);
+}
+
+function salvar_anexo_ou_responder_500(array $anexo): ?string
+{
+    try {
+        return salvar_upload_anexo($anexo);
+    } catch (Throwable $e) {
+        error_log('Erro ao salvar anexo: ' . $e->getMessage());
+        responder_json(['ok' => false, 'erro' => 'Não foi possível salvar o arquivo.'], 500);
+        return null;
+    }
+}
 
 function tratar_delete()
 {

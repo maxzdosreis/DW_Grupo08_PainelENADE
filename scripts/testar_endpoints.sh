@@ -90,11 +90,11 @@ limpar() {
             echo "Ações de teste da T20 removidas do banco ($(cat "$TMP/limpeza.txt") linha(s))."
         else
             echo "AVISO: não foi possível remover as ações de teste (ids: ${CRIADAS[*]:-nenhum})." >&2
-            echo "       Apague no banco: DELETE FROM acao WHERE titulo LIKE 'T20-TMP%' OR titulo LIKE 'T21-TMP%' OR titulo LIKE 'T22-TMP%' OR titulo LIKE 'T23-TMP%' OR titulo LIKE 'T24-TMP%';" >&2
+            echo "       Apague no banco: DELETE FROM acao WHERE titulo LIKE 'T20-TMP%' OR titulo LIKE 'T21-TMP%' OR titulo LIKE 'T22-TMP%' OR titulo LIKE 'T23-TMP%' OR titulo LIKE 'T24-TMP%' OR titulo LIKE 'T25-TMP%';" >&2
         fi
     fi
     # arquivos temporários da T21 (nunca mexe nos demo_*)
-    rm -f "$RAIZ"/app/uploads/teste_t21_* "$RAIZ"/app/uploads/.teste_t21_* "$RAIZ/app/sentinela_t21.txt" "$RAIZ/app/uploads/acao_ffffffffffffffff.pdf"
+    rm -f "$RAIZ"/app/uploads/teste_t21_* "$RAIZ"/app/uploads/.teste_t21_* "$RAIZ/app/sentinela_t21.txt" "$RAIZ/app/sentinela_t25.txt" "$RAIZ/app/uploads/acao_ffffffffffffffff.pdf"
     # arquivos acao_* criados pelos testes da T23 que sobraram (só os que não existiam antes)
     if [ -f "$TMP/up_antes.txt" ]; then
         for f in "$RAIZ"/app/uploads/acao_*; do
@@ -168,8 +168,8 @@ foreach (array_slice($argv, 2) as $id) {
         $total += $porId->rowCount();
     }
 }
-$porTitulo = $pdo->prepare('DELETE FROM acao WHERE titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ?');
-$porTitulo->execute(['T20-TMP%', 'T21-TMP%', 'T22-TMP%', 'T23-TMP%', 'T24-TMP%']);
+$porTitulo = $pdo->prepare('DELETE FROM acao WHERE titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ?');
+$porTitulo->execute(['T20-TMP%', 'T21-TMP%', 'T22-TMP%', 'T23-TMP%', 'T24-TMP%', 'T25-TMP%']);
 echo $total + $porTitulo->rowCount();
 PHP
     php "${opts[@]}" "$TMP/limpar_t20.php" "$RAIZ" "$@"
@@ -1124,12 +1124,15 @@ confere "nome só com caracteres de controle -> 201" 201 "$CODE"
 guardar_criada; T23_PARES+=("$(val 'd["acao"]["id"]'):$(val 'd["acao"]["anexo"]["arquivo"]' | tr -d '"')")
 campo "nome de controle: vira anexo.pdf" 'd["acao"]["anexo"]["nome_original"]' '"anexo.pdf"'
 
-# edição ainda não aceita arquivo: se vier, é ignorado sem erro
-antes="$(lista_up)"
-req POST "$A?id=$ID_T23_SEM" "${CAMPOS_T23[@]}" --form-string "titulo=T23-TMP multipart sem anexo" -F "anexo=@$T23/ok.pdf;filename=ignorado.pdf"
-confere "edição com arquivo -> 200 (arquivo ignorado)" 200 "$CODE"
-campo "edição com arquivo: anexo continua null" 'd["acao"]["anexo"]' null
-confere "edição com arquivo: nenhum arquivo novo em app/uploads/" "$antes" "$(lista_up)"
+# edição com arquivo (T25): adiciona o anexo à ação que não tinha (detalhes na seção l)
+req POST "$A?id=$ID_T23_SEM" "${CAMPOS_T23[@]}" --form-string "titulo=T23-TMP multipart sem anexo" -F "anexo=@$T23/ok.pdf;filename=adicionado.pdf"
+confere "edição com arquivo -> 200 (anexo adicionado)" 200 "$CODE"
+campo "edição com arquivo: anexo_resultado adicionado" 'd["anexo_resultado"]' '"adicionado"'
+campo "edição com arquivo: anexo gravado" 'd["acao"]["anexo"]["nome_original"]' '"adicionado.pdf"'
+ARQ_T23_SEM="$(val 'd["acao"]["anexo"]["arquivo"]' | tr -d '"')"
+for k in "${!T23_PARES[@]}"; do
+    [ "${T23_PARES[$k]}" = "$ID_T23_SEM:" ] && T23_PARES[$k]="$ID_T23_SEM:$ARQ_T23_SEM"
+done
 
 # exclusão (T21): remove o arquivo físico criado pelos testes
 req GET "$A?id=${T23_PARES[2]%%:*}"; ARQ_DEL="$(val 'd["acao"]["anexo"]["arquivo"]' | tr -d '"')"
@@ -1258,6 +1261,281 @@ confere "T24 uploads volta ao estado anterior" "$UP_K_ANTES" "$(lista_up)"
 if [ -f "$UP/demo_plano_acao.pdf" ] && [ -f "$UP/demo_registro_oficina.png" ]; then ok "T24 arquivos demo intactos"; else falha "T24 arquivos demo intactos"; fi
 req GET "$A?oferta_id=$ID07"
 campo "T24 ações demo de O07 intactas (ids 1 e 3)" '[a["id"] for a in d["acoes"] if not a["titulo"].startswith("T2")]' '[1, 3]'
+
+# ---------- l) acoes: editar anexo (T25) ----------
+# Manter, substituir, adicionar e remover o anexo na edição (POST ?id=N). Usa ações "T25-TMP"
+# criadas aqui (nunca as demo) e arquivos de teste de $TMP. Confere banco, disco e a listagem
+# de app/uploads/ antes/depois. Tudo é removido no fim.
+echo "-- l) acoes: editar anexo (T25) --"
+php_limpar_t20 "${CRIADAS[@]}" >/dev/null 2>&1
+UP_L_ANTES="$(lista_up)"
+APP_L_ANTES="$(ls -A "$RAIZ/app" | LC_ALL=C sort)"
+T25_IDS=()
+T25="$T23"   # reaproveita os arquivos de teste da seção j (ok.pdf, ok.png, ok.jpg, 2mb.pdf, ...)
+printf '%%PDF-1.4\n3 0 obj<<>>endobj\ntrailer<<>>\n%%%%EOF\n' >"$T25/ok3.pdf"
+MSG_CONFLITO="Escolha substituir ou remover o anexo, não as duas coisas."
+MSG_VAZIO="O arquivo enviado está vazio."
+MSG_VARIOS="Envie apenas um arquivo por ação."
+
+# Acesso direto ao banco só para montar cenários de teste da T25 (títulos "T25-TMP").
+#   php_t25 ins OFERTA TITULO NOME ARQUIVO -> insere uma ação com esse anexo cru; imprime o id
+php_t25() {
+    local opts=()
+    if ! php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);' >/dev/null 2>&1; then
+        opts=(-d extension=pdo_mysql)
+    fi
+    cat >"$TMP/t25.php" <<'PHP'
+<?php
+error_reporting(E_ALL);
+require $argv[1] . '/app/config/config.php';
+$pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET,
+    DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+if ($argv[2] === 'ins') {
+    $st = $pdo->prepare("INSERT INTO acao (oferta_id, titulo, descricao, situacao, responsavel, prazo,
+        anexo_nome_original, anexo_arquivo) VALUES (?, ?, 'teste', 'Planejada', 'Teste', '2030-01-01', ?, ?)");
+    $st->execute([(int) $argv[3], $argv[4], $argv[5], $argv[6]]);
+    echo $pdo->lastInsertId();
+}
+PHP
+    php "${opts[@]}" "$TMP/t25.php" "$RAIZ" "$@"
+}
+
+guardar25() { # lê o id da resposta e registra para a limpeza
+    T25_ID="$(val 'd["acao"]["id"]')"
+    case "$T25_ID" in ""|*[!0-9]*) ;; *) T25_IDS+=("$T25_ID"); CRIADAS+=("$T25_ID") ;; esac
+}
+guardar25_id() { T25_IDS+=("$1"); CRIADAS+=("$1"); }
+nova25() { # título [arquivo [nome enviado]] -> T25_ID, T25_ARQ (vazio = sem anexo)
+    if [ -n "$2" ]; then
+        req POST "$A" "${CAMPOS_T23[@]}" --form-string "titulo=T25-TMP $1" -F "anexo=@$2;filename=${3:-$(basename "$2")}"
+    else
+        req POST "$A" "${CAMPOS_T23[@]}" --form-string "titulo=T25-TMP $1"
+    fi
+    guardar25
+    T25_ARQ="$(val 'd["acao"]["anexo"]["arquivo"]' 2>/dev/null | tr -d '"')"
+    case "$T25_ARQ" in null|ERRO*) T25_ARQ="" ;; esac
+}
+edita25() { # id, título, args extras do curl (multipart)
+    local i="$1" t="$2"; shift 2
+    req POST "$A?id=$i" "${CAMPOS_T23[@]}" --form-string "titulo=$t" "$@"
+}
+arq25() { req GET "$A?id=$1"; val 'd["acao"]["anexo"]["arquivo"]' | tr -d '"'; }
+tit25() { req GET "$A?id=$1"; val 'd["acao"]["titulo"]'; }
+nulos25() { php_t24 raw "$1" | jget '[bool(int(d["nome_nulo"])), bool(int(d["arquivo_nulo"]))]'; }
+existe() { [ -f "$UP/$1" ] && echo sim || echo nao; }
+
+# a) sem login: 401 (cookie jar vazio; nada é alterado)
+CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST -F 'titulo=x' -F "anexo=@$T25/ok.pdf" "$URL$A?id=$ACAO_SEM_ANEXO")"
+confere "T25 edição com anexo sem sessão -> 401" 401 "$CODE"
+
+# b) manter (multipart sem arquivo e JSON)
+nova25 "manter" "$T25/ok.pdf" "plano.pdf"
+M_ID="$T25_ID"; M_ARQ="$T25_ARQ"
+edita25 "$M_ID" "T25-TMP manter multipart"
+confere "T25 manter multipart -> 200" 200 "$CODE"
+campo "T25 manter multipart: anexo_resultado" 'd["anexo_resultado"]' '"nenhuma_alteracao"'
+campo "T25 manter multipart: mensagem" 'd["mensagem"]' '"Ação atualizada com sucesso."'
+campo "T25 manter multipart: mesmo nome original e arquivo" '[d["acao"]["anexo"]["nome_original"], d["acao"]["anexo"]["arquivo"] == "'"$M_ARQ"'", d["acao"]["anexo"]["existe"]]' '["plano.pdf", true, true]'
+campo "T25 manter multipart: sem aviso" '"aviso" in d' false
+confere "T25 manter multipart: título alterado" '"T25-TMP manter multipart"' "$(tit25 "$M_ID")"
+confere "T25 manter multipart: arquivo ainda no disco" sim "$(existe "$M_ARQ")"
+post_json "$A?id=$M_ID" "{\"titulo\":\"T25-TMP manter json\",\"descricao\":\"d\",\"situacao\":\"Concluída\",\"responsavel\":\"R\",\"prazo\":\"2027-05-05\"}"
+confere "T25 manter JSON -> 200" 200 "$CODE"
+campo "T25 manter JSON: anexo_resultado" 'd["anexo_resultado"]' '"nenhuma_alteracao"'
+campo "T25 manter JSON: mesmo arquivo e nome" '[d["acao"]["anexo"]["nome_original"], d["acao"]["anexo"]["arquivo"] == "'"$M_ARQ"'"]' '["plano.pdf", true]'
+confere "T25 manter JSON: arquivo ainda no disco" sim "$(existe "$M_ARQ")"
+campo "T25 manter: mesmas chaves da ação e da resposta" '[sorted(d.keys()), sorted(d["acao"].keys())]' '[["acao", "anexo_resultado", "mensagem", "ok"], ["anexo", "criado_em", "descricao", "id", "oferta", "oferta_id", "prazo", "responsavel", "situacao", "titulo"]]'
+# JSON com remover_anexo falso/ausente também mantém; oferta_id continua imutável
+post_json "$A?id=$M_ID" "{\"oferta_id\":$ID35,\"remover_anexo\":false,\"titulo\":\"T25-TMP manter json2\",\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":\"R\",\"prazo\":\"2027-05-05\"}"
+confere "T25 manter JSON com remover_anexo=false -> 200" 200 "$CODE"
+campo "T25 manter JSON com remover_anexo=false: nenhuma_alteracao e oferta_id imutável" '[d["anexo_resultado"], d["acao"]["oferta_id"] == '"$ID07"']' '["nenhuma_alteracao", true]'
+for v in 0 false ""; do
+    edita25 "$M_ID" "T25-TMP manter rem=$v" --form-string "remover_anexo=$v"
+    confere "T25 remover_anexo=\"$v\" mantém -> 200 nenhuma_alteracao" '[200, "nenhuma_alteracao"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+done
+confere "T25 manter: arquivo ainda o mesmo" "$M_ARQ" "$(arq25 "$M_ID")"
+
+# c) substituir: PDF -> PNG -> JPG
+ANT="$M_ARQ"
+edita25 "$M_ID" "T25-TMP subst png" -F "anexo=@$T25/ok.png;filename=foto.png"
+confere "T25 substituir PDF por PNG -> 200" 200 "$CODE"
+campo "T25 substituir PNG: anexo_resultado" 'd["anexo_resultado"]' '"substituido"'
+campo "T25 substituir PNG: sem aviso" '"aviso" in d' false
+NOVO="$(arq25 "$M_ID")"
+campo "T25 substituir PNG: GET devolve novo nome original" 'd["acao"]["anexo"]["nome_original"]' '"foto.png"'
+campo "T25 substituir PNG: nome armazenado novo acao_<16 hex>.png" '__import__("re").fullmatch(r"acao_[0-9a-f]{16}\.png", d["acao"]["anexo"]["arquivo"]) is not None' true
+if [ "$NOVO" != "$ANT" ]; then ok "T25 substituir PNG: nome armazenado diferente do antigo"; else falha "T25 substituir PNG: nome armazenado diferente do antigo"; fi
+if cmp -s "$T25/ok.png" "$UP/$NOVO"; then ok "T25 substituir PNG: arquivo em app/uploads/ idêntico ao enviado"; else falha "T25 substituir PNG: arquivo em app/uploads/ idêntico ao enviado"; fi
+curl -s -o "$TMP/baixado.bin" "$URL/uploads/$NOVO"
+if cmp -s "$T25/ok.png" "$TMP/baixado.bin"; then ok "T25 substituir PNG: download idêntico"; else falha "T25 substituir PNG: download idêntico"; fi
+confere "T25 substituir PNG: arquivo antigo apagado do disco" nao "$(existe "$ANT")"
+confere "T25 substituir PNG: título gravado junto" '"T25-TMP subst png"' "$(tit25 "$M_ID")"
+ANT="$NOVO"
+edita25 "$M_ID" "T25-TMP subst jpg" -F "anexo=@$T25/ok.jpg;filename=foto.jpg"
+confere "T25 substituir PNG por JPG -> 200 substituido" '[200, "substituido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+NOVO="$(arq25 "$M_ID")"
+campo "T25 substituir JPG: nome original e extensão" '[d["acao"]["anexo"]["nome_original"], d["acao"]["anexo"]["arquivo"].endswith(".jpg")]' '["foto.jpg", true]'
+if cmp -s "$T25/ok.jpg" "$UP/$NOVO"; then ok "T25 substituir JPG: arquivo idêntico"; else falha "T25 substituir JPG: arquivo idêntico"; fi
+confere "T25 substituir JPG: arquivo antigo apagado" nao "$(existe "$ANT")"
+confere "T25 substituir JPG: banco com nome e arquivo novos" '["foto.jpg", "'"$NOVO"'"]' "$(php_t24 raw "$M_ID" | jget '[d["nome"], d["arquivo"]]')"
+
+# d) adicionar anexo a ação que não tinha (JSON não tem arquivo; só multipart)
+nova25 "adicionar" ""
+D_ID="$T25_ID"
+campo "T25 ação criada sem anexo" 'd["acao"]["anexo"]' null
+edita25 "$D_ID" "T25-TMP adicionar" -F "anexo=@$T25/ok.pdf;filename=novo.pdf"
+confere "T25 adicionar anexo -> 200 adicionado" '[200, "adicionado"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+D_ARQ="$(arq25 "$D_ID")"
+campo "T25 adicionar: GET devolve o anexo" '[d["acao"]["anexo"]["nome_original"], d["acao"]["anexo"]["existe"]]' '["novo.pdf", true]'
+if cmp -s "$T25/ok.pdf" "$UP/$D_ARQ"; then ok "T25 adicionar: arquivo idêntico"; else falha "T25 adicionar: arquivo idêntico"; fi
+
+# e) remover: multipart ("1") e JSON (true / "true" / 1); em ação sem anexo não é erro
+ARQ_R="$D_ARQ"
+edita25 "$D_ID" "T25-TMP remover" --form-string "remover_anexo=1"
+confere "T25 remover multipart -> 200 removido" '[200, "removido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+campo "T25 remover multipart: anexo null na resposta" 'd["acao"]["anexo"]' null
+req GET "$A?id=$D_ID"; campo "T25 remover multipart: GET mostra anexo null" 'd["acao"]["anexo"]' null
+confere "T25 remover multipart: duas colunas NULL no banco" '[true, true]' "$(nulos25 "$D_ID")"
+confere "T25 remover multipart: arquivo físico apagado" nao "$(existe "$ARQ_R")"
+confere "T25 remover multipart: título gravado junto" '"T25-TMP remover"' "$(tit25 "$D_ID")"
+edita25 "$D_ID" "T25-TMP remover sem anexo" --form-string "remover_anexo=1"
+confere "T25 remover em ação sem anexo -> 200 nenhuma_alteracao" '[200, "nenhuma_alteracao"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+campo "T25 remover em ação sem anexo: sem aviso" '"aviso" in d' false
+for forma in 'true' '"true"' '1' '"TRUE"'; do
+    nova25 "remover json $forma" "$T25/ok.pdf" "j.pdf"; J_ID="$T25_ID"; J_ARQ="$T25_ARQ"
+    post_json "$A?id=$J_ID" "{\"titulo\":\"T25-TMP rem json\",\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":\"R\",\"prazo\":\"2027-05-05\",\"remover_anexo\":$forma}"
+    confere "T25 remover JSON $forma -> 200 removido" '[200, "removido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+    confere "T25 remover JSON $forma: colunas NULL e arquivo apagado" '[true, true, "nao"]' "[$(nulos25 "$J_ID" | tr -d '[]'), \"$(existe "$J_ARQ")\"]"
+done
+
+# f) conflito arquivo x remover e valores inválidos de remover_anexo
+nova25 "conflito" "$T25/ok.pdf" "c.pdf"; F_ID="$T25_ID"; F_ARQ="$T25_ARQ"
+ANTES="$(lista_up)"
+edita25 "$F_ID" "T25-TMP conflito" --form-string "remover_anexo=1" -F "anexo=@$T25/ok.png;filename=c.png"
+confere "T25 arquivo + remover_anexo=1 -> 422" 422 "$CODE"
+campo "T25 conflito: mensagem em campos.anexo" 'd["campos"]["anexo"]' "\"$MSG_CONFLITO\""
+campo "T25 conflito: só o campo anexo" 'list(d["campos"].keys())' '["anexo"]'
+campo "T25 conflito: formato 422 padrão" '[d["ok"], d["erro"]]' '[false, "Corrija os campos indicados."]'
+confere "T25 conflito: nada mudou (título, arquivo, disco)" "\"T25-TMP conflito\"|$F_ARQ|$ANTES" "$(tit25 "$F_ID")|$(arq25 "$F_ID")|$(lista_up)"
+for v in talvez "sim" "2" "null"; do
+    edita25 "$F_ID" "T25-TMP invalido" --form-string "remover_anexo=$v"
+    confere "T25 remover_anexo=\"$v\" -> 422" 422 "$CODE"
+    campo "T25 remover_anexo=\"$v\": mensagem" 'd["campos"]["remover_anexo"]' '"Valor inválido."'
+done
+edita25 "$F_ID" "T25-TMP invalido" --form-string "remover_anexo[]=1"
+confere "T25 remover_anexo[]=1 -> 422" 422 "$CODE"
+campo "T25 remover_anexo[]=1: mensagem" 'd["campos"]["remover_anexo"]' '"Valor inválido."'
+post_json "$A?id=$F_ID" "{\"titulo\":\"T25-TMP invalido\",\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":\"R\",\"prazo\":\"2027-05-05\",\"remover_anexo\":[1]}"
+confere "T25 JSON remover_anexo=[1] -> 422" 422 "$CODE"
+post_json "$A?id=$F_ID" "{\"titulo\":\"T25-TMP invalido\",\"descricao\":\"d\",\"situacao\":\"Planejada\",\"responsavel\":\"R\",\"prazo\":\"2027-05-05\",\"remover_anexo\":\"talvez\"}"
+confere "T25 JSON remover_anexo=\"talvez\" -> 422" 422 "$CODE"
+confere "T25 valores inválidos: título, arquivo e disco intactos" "\"T25-TMP conflito\"|$F_ARQ|$ANTES" "$(tit25 "$F_ID")|$(arq25 "$F_ID")|$(lista_up)"
+# título inválido + remover inválido: os dois erros juntos
+edita25 "$F_ID" "" --form-string "remover_anexo=talvez"
+campo "T25 título vazio + remover inválido: os dois campos" 'sorted(d["campos"].keys())' '["remover_anexo", "titulo"]'
+
+# g) rejeições ao substituir: anexo antigo, banco e uploads/ ficam como estavam
+rejeita_subst() { # descrição, arquivo, nome enviado, mensagem esperada
+    local antes
+    antes="$(lista_up)"
+    edita25 "$F_ID" "T25-TMP rejeitado" -F "anexo=@$2;filename=$3"
+    confere "T25 substituir $1 -> 422" 422 "$CODE"
+    campo "T25 substituir $1: mensagem" 'd["campos"]["anexo"]' "\"$4\""
+    campo "T25 substituir $1: só o campo anexo" 'list(d["campos"].keys())' '["anexo"]'
+    confere "T25 substituir $1: título, anexo antigo e uploads/ intactos" "\"T25-TMP conflito\"|$F_ARQ|$antes|sim" "$(tit25 "$F_ID")|$(arq25 "$F_ID")|$(lista_up)|$(existe "$F_ARQ")"
+}
+rejeita_subst ".txt" "$T25/ok.txt" "nota.txt" "$MSG_TIPO"
+rejeita_subst ".exe" "$T25/ok.txt" "programa.exe" "$MSG_TIPO"
+rejeita_subst "vazio" "$T25/vazio.pdf" "vazio.pdf" "$MSG_VAZIO"
+rejeita_subst "2 MB + 1 byte" "$T25/2mb_mais1.pdf" "grande.pdf" "$MSG_2MB"
+rejeita_subst "3 MB" "$T25/3mb.pdf" "grande3.pdf" "$MSG_2MB"
+rejeita_subst "corpo de 9 MB (acima do post_max_size)" "$T25/9mb.pdf" "enorme.pdf" "$MSG_2MB"
+ANTES="$(lista_up)"
+edita25 "$F_ID" "T25-TMP rejeitado" -F "anexo[]=@$T25/ok.pdf;filename=a.pdf" -F "anexo[]=@$T25/ok2.pdf;filename=b.pdf"
+confere "T25 substituir anexo[] duplo -> 422" 422 "$CODE"
+campo "T25 substituir anexo[] duplo: mensagem" 'd["campos"]["anexo"]' "\"$MSG_VARIOS\""
+confere "T25 substituir anexo[] duplo: intacto" "\"T25-TMP conflito\"|$F_ARQ|$ANTES" "$(tit25 "$F_ID")|$(arq25 "$F_ID")|$(lista_up)"
+# 2 MB exatos é aceito
+edita25 "$F_ID" "T25-TMP 2mb exato" -F "anexo=@$T25/2mb.pdf;filename=exato.pdf"
+confere "T25 substituir por 2 MB exatos -> 200 substituido" '[200, "substituido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+F_ARQ2="$(arq25 "$F_ID")"
+if cmp -s "$T25/2mb.pdf" "$UP/$F_ARQ2"; then ok "T25 2 MB exatos: arquivo idêntico"; else falha "T25 2 MB exatos: arquivo idêntico"; fi
+confere "T25 2 MB exatos: arquivo antigo apagado" nao "$(existe "$F_ARQ")"
+
+# h) campos inválidos + arquivo válido: nada gravado
+ANTES="$(lista_up)"
+edita25 "$F_ID" "" -F "anexo=@$T25/ok.png;filename=h.png"
+confere "T25 título vazio + arquivo válido -> 422" 422 "$CODE"
+campo "T25 título vazio + arquivo válido: só o campo titulo" 'list(d["campos"].keys())' '["titulo"]'
+confere "T25 título vazio + arquivo válido: nada gravado, nenhum arquivo novo, anexo antigo intacto" "\"T25-TMP 2mb exato\"|$F_ARQ2|$ANTES" "$(tit25 "$F_ID")|$(arq25 "$F_ID")|$(lista_up)"
+edita25 "$F_ID" "T25-TMP x" --form-string "situacao=Inexistente" -F "anexo=@$T25/ok.png;filename=h.png"
+confere "T25 situação inválida + arquivo válido -> 422 sem gravar" "422|$ANTES" "$CODE|$(lista_up)"
+
+# i) dois registros apontando para o MESMO arquivo
+nova25 "compartilhado A" "$T25/ok.pdf" "comp.pdf"; I1="$T25_ID"; I_ARQ="$T25_ARQ"
+I2="$(php_t25 ins "$ID07" "T25-TMP compartilhado B" "comp.pdf" "$I_ARQ")"; guardar25_id "$I2"
+edita25 "$I1" "T25-TMP compartilhado A" -F "anexo=@$T25/ok2.pdf;filename=outro.pdf"
+confere "T25 compartilhado: substituir em A -> 200 substituido" '[200, "substituido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+confere "T25 compartilhado: arquivo NÃO apagado (B ainda usa)" sim "$(existe "$I_ARQ")"
+campo "T25 compartilhado: sem aviso" '"aviso" in d' false
+edita25 "$I2" "T25-TMP compartilhado B" -F "anexo=@$T25/ok3.pdf;filename=terceiro.pdf"
+confere "T25 compartilhado: substituir em B -> 200 substituido" '[200, "substituido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+confere "T25 compartilhado: arquivo apagado quando ninguém mais usa" nao "$(existe "$I_ARQ")"
+nova25 "compartilhado C" "$T25/ok.pdf" "comp.pdf"; I3="$T25_ID"; I3_ARQ="$T25_ARQ"
+I4="$(php_t25 ins "$ID07" "T25-TMP compartilhado D" "comp.pdf" "$I3_ARQ")"; guardar25_id "$I4"
+edita25 "$I3" "T25-TMP compartilhado C" --form-string "remover_anexo=1"
+confere "T25 compartilhado: remover em C -> 200 removido" '[200, "removido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+confere "T25 compartilhado: arquivo NÃO apagado ao remover (D ainda usa)" sim "$(existe "$I3_ARQ")"
+edita25 "$I4" "T25-TMP compartilhado D" --form-string "remover_anexo=1"
+confere "T25 compartilhado: remover em D -> 200 removido" '[200, "removido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+confere "T25 compartilhado: arquivo apagado após a última referência" nao "$(existe "$I3_ARQ")"
+
+# j) segurança: anexo_arquivo "../sentinela_t25.txt" nunca apaga fora de app/uploads/
+printf 'sentinela\n' >"$RAIZ/app/sentinela_t25.txt"
+S1="$(php_t25 ins "$ID07" "T25-TMP sentinela subst" "s.txt" "../sentinela_t25.txt")"; guardar25_id "$S1"
+S2="$(php_t25 ins "$ID07" "T25-TMP sentinela rem" "s.txt" "../sentinela_t25.txt")"; guardar25_id "$S2"
+edita25 "$S1" "T25-TMP sentinela subst" -F "anexo=@$T25/ok.pdf;filename=s.pdf"
+confere "T25 caminho '../': substituir -> 200 substituido" '[200, "substituido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+if [ -f "$RAIZ/app/sentinela_t25.txt" ]; then ok "T25 caminho '../': substituir não apagou a sentinela"; else falha "T25 caminho '../': substituir não apagou a sentinela"; fi
+campo "T25 caminho '../': sem aviso (caminho recusado, não é falha de disco)" '"aviso" in d' false
+edita25 "$S2" "T25-TMP sentinela rem" --form-string "remover_anexo=1"
+confere "T25 caminho '../': remover -> 200 removido" '[200, "removido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+if [ -f "$RAIZ/app/sentinela_t25.txt" ]; then ok "T25 caminho '../': remover não apagou a sentinela"; else falha "T25 caminho '../': remover não apagou a sentinela"; fi
+rm -f "$RAIZ/app/sentinela_t25.txt"
+
+# k) arquivo antigo inexistente no disco: substituir e remover continuam 200
+nova25 "antigo sumiu subst" "$T25/ok.pdf" "k.pdf"; K1="$T25_ID"; rm -f "$UP/$T25_ARQ"
+edita25 "$K1" "T25-TMP antigo sumiu subst" -F "anexo=@$T25/ok2.pdf;filename=k2.pdf"
+confere "T25 antigo inexistente: substituir -> 200 substituido" '[200, "substituido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+campo "T25 antigo inexistente: substituir sem aviso" '"aviso" in d' false
+nova25 "antigo sumiu rem" "$T25/ok.pdf" "k.pdf"; K2="$T25_ID"; rm -f "$UP/$T25_ARQ"
+edita25 "$K2" "T25-TMP antigo sumiu rem" --form-string "remover_anexo=1"
+confere "T25 antigo inexistente: remover -> 200 removido" '[200, "removido"]' "[$CODE, $(val 'd["anexo_resultado"]')]"
+campo "T25 antigo inexistente: remover sem aviso" '"aviso" in d' false
+
+# m) ids inválidos, métodos e regressão dos outros ramos
+edita25 9999 "T25-TMP x" -F "anexo=@$T25/ok.pdf;filename=x.pdf"
+confere "T25 ?id=9999 -> 404" 404 "$CODE"
+req POST "$A?id=abc" "${CAMPOS_T23[@]}" --form-string "titulo=x"; confere "T25 ?id=abc -> 422" 422 "$CODE"
+req PUT "$A?id=$M_ID"; confere "T25 PUT -> 405" 405 "$CODE"
+req PATCH "$A?id=$M_ID"; confere "T25 PATCH -> 405" 405 "$CODE"
+nova25 "regressao cadastro" "$T25/ok.pdf" "r.pdf"
+confere "T25 regressão: cadastro com anexo -> 201" 201 "$CODE"
+campo "T25 regressão: cadastro devolve anexo" 'd["acao"]["anexo"]["nome_original"]' '"r.pdf"'
+req GET "$A?id=$T25_ID"; confere "T25 regressão: GET ?id= -> 200" 200 "$CODE"
+req DELETE "$A?id=$T25_ID"; confere "T25 regressão: DELETE -> 200" 200 "$CODE"
+campo "T25 regressão: DELETE apagou o arquivo" 'd["arquivo_removido"]' true
+
+# limpeza: exclui as ações T25-TMP (DELETE apaga os arquivos que sobraram)
+for i in "${T25_IDS[@]}"; do req DELETE "$A?id=$i"; done
+verificador
+confere "T25 verificador após a limpeza: código 0" 0 "$VER_COD"
+case "$VER_SAIDA" in *"RESULTADO: OK"*) ok "T25 verificador após a limpeza: RESULTADO: OK" ;; *) falha "T25 verificador após a limpeza: RESULTADO: OK" "$VER_SAIDA" ;; esac
+confere "T25 uploads volta ao estado anterior" "$UP_L_ANTES" "$(lista_up)"
+confere "T25 app/ sem arquivos novos (sentinela removida)" "$APP_L_ANTES" "$(ls -A "$RAIZ/app" | LC_ALL=C sort)"
+if [ -f "$UP/demo_plano_acao.pdf" ] && [ -f "$UP/demo_registro_oficina.png" ]; then ok "T25 arquivos demo intactos"; else falha "T25 arquivos demo intactos"; fi
+req GET "$A?oferta_id=$ID07"
+campo "T25 ações demo de O07 intactas (ids 1 e 3)" '[a["id"] for a in d["acoes"] if not a["titulo"].startswith("T2")]' '[1, 3]'
 
 # ---------- e) comparação com o CSV ----------
 if [ -n "$CSV" ] && [ -r "$CSV" ]; then
