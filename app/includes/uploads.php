@@ -40,6 +40,28 @@ function remover_arquivo_upload(string $nomeArmazenado): bool
     return @unlink($caminho);
 }
 
+function ler_remover_anexo(array $corpo): array
+{
+    $valor = $corpo['remover_anexo'] ?? null;
+
+    if ($valor === null || $valor === false || $valor === 0) {
+        return [null, false];
+    }
+    if ($valor === true || $valor === 1) {
+        return [null, true];
+    }
+    if (is_string($valor)) {
+        $texto = strtolower(trim($valor));
+        if ($texto === '' || $texto === '0' || $texto === 'false') {
+            return [null, false];
+        }
+        if ($texto === '1' || $texto === 'true') {
+            return [null, true];
+        }
+    }
+    return ['Valor inválido.', false];
+}
+
 const ANEXO_TAMANHO_MAX = 2 * 1024 * 1024;
 
 const ANEXO_EXTENSOES = [
@@ -54,6 +76,7 @@ const MSG_ANEXO_TAMANHO = 'O anexo deve ter no máximo 2 MB.';
 const MSG_ANEXO_VAZIO = 'O arquivo enviado está vazio.';
 const MSG_ANEXO_FALHA = 'Não foi possível enviar o arquivo. Tente novamente.';
 const MSG_ANEXO_VARIOS = 'Envie apenas um arquivo por ação.';
+const MSG_ANEXO_CONFLITO = 'Escolha substituir ou remover o anexo, não as duas coisas.';
 
 function garantir_pasta_uploads(): bool
 {

@@ -116,24 +116,30 @@ function criar_acao(PDO $pdo, array $dados, ?string $anexoNomeOriginal = null, ?
     return (int) $pdo->lastInsertId();
 }
 
-function atualizar_acao(PDO $pdo, int $id, array $dados): bool
+function atualizar_acao(PDO $pdo, int $id, array $dados, $anexo = 'manter'): bool
 {
-    $stmt = $pdo->prepare(
-        'UPDATE acao
-         SET titulo = ?, descricao = ?, situacao = ?, responsavel = ?, prazo = ?
-         WHERE id = ?'
-    );
-    return $stmt->execute([
+    $sql = 'UPDATE acao SET titulo = ?, descricao = ?, situacao = ?, responsavel = ?, prazo = ?';
+    $valores = [
         $dados['titulo'],
         $dados['descricao'],
         $dados['situacao'],
         $dados['responsavel'],
         $dados['prazo'],
-        $id,
-    ]);
+    ];
+
+    if (is_array($anexo)) {
+        $sql .= ', anexo_nome_original = ?, anexo_arquivo = ?';
+        $valores[] = $anexo['nome_original'];
+        $valores[] = $anexo['arquivo'];
+    } elseif ($anexo === 'remover') {
+        $sql .= ', anexo_nome_original = NULL, anexo_arquivo = NULL';
+    }
+
+    $stmt = $pdo->prepare($sql . ' WHERE id = ?');
+    $valores[] = $id;
+    return $stmt->execute($valores);
 }
 
-// Exclui a ação. Devolve true se uma linha foi apagada.
 function excluir_acao(PDO $pdo, int $id): bool
 {
     $stmt = $pdo->prepare('DELETE FROM acao WHERE id = ?');
@@ -141,7 +147,6 @@ function excluir_acao(PDO $pdo, int $id): bool
     return $stmt->rowCount() > 0;
 }
 
-// Conta as OUTRAS ações (exceto $exceto_id) que usam o mesmo arquivo de anexo.
 function contar_acoes_com_arquivo(PDO $pdo, string $arquivo, int $exceto_id): int
 {
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM acao WHERE anexo_arquivo = ? AND id <> ?');
