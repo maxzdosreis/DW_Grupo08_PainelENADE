@@ -31,6 +31,10 @@ function caminho_seguro_upload(string $nomeArmazenado): ?string
     return $caminho;
 }
 
+// DECISÃO DO PROJETO: ao excluir uma ação (ou substituir/remover seu anexo), o arquivo físico
+// em app/uploads/ também é apagado, exceto se outra ação ainda o referenciar (a checagem é
+// feita por quem chama). Só apaga dentro de app/uploads/, via caminho_seguro_upload().
+// Ver README, seção 7.
 function remover_arquivo_upload(string $nomeArmazenado): bool
 {
     $caminho = caminho_seguro_upload($nomeArmazenado);
