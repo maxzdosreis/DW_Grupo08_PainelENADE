@@ -8,7 +8,7 @@ require_once __DIR__ . '/../includes/parametros.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     header('Allow: GET');
-    responder_json(['ok' => false, 'erro' => 'Método não permitido.'], 405);
+    responder_json(['ok' => false, 'erro' => 'Operação não permitida.'], 405);
     exit;
 }
 
@@ -26,7 +26,7 @@ function para_float($valor)
 
 $ofertaId = ler_inteiro_query('oferta_id');
 if ($ofertaId === null || $ofertaId === false) {
-    responder_422('Informe uma oferta válida.', ['oferta_id' => 'Informe um número inteiro positivo.']);
+    responder_422('Informe uma oferta válida.', ['oferta_id' => 'Valor inválido. Recarregue a página e tente novamente.']);
     exit;
 }
 

@@ -12,7 +12,6 @@ function validar_acao(array $dados, bool $criando)
     if ($criando) {
         $oferta = $dados['oferta_id'] ?? null;
         if (is_string($oferta)) {
-            // Valor bruto: o trim() apagaria byte nulo das pontas.
             $oferta = tem_caractere_controle($oferta) ? '' : trim($oferta);
         }
         if (is_int($oferta) && $oferta > 0 && $oferta <= 999999999) {
@@ -77,7 +76,7 @@ function validar_acao(array $dados, bool $criando)
     if ($prazo === null || (is_string($prazo) && trim($prazo) === '')) {
         $erros['prazo'] = 'Informe o prazo da ação.';
     } elseif (!is_string($prazo) || !data_valida_iso(trim($prazo))) {
-        $erros['prazo'] = 'Informe uma data válida no formato AAAA-MM-DD.';
+        $erros['prazo'] = 'Informe uma data válida.';
     } elseif ((int) substr(trim($prazo), 0, 4) < 2000 || (int) substr(trim($prazo), 0, 4) > 2100) {
         $erros['prazo'] = 'Informe um prazo entre 2000 e 2100.';
     } else {

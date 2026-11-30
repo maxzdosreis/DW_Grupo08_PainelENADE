@@ -7,7 +7,7 @@ require_once __DIR__ . '/../includes/validacao.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');
-    responder_json(['ok' => false, 'erro' => 'Método não permitido.'], 405);
+    responder_json(['ok' => false, 'erro' => 'Operação não permitida.'], 405);
     exit;
 }
 

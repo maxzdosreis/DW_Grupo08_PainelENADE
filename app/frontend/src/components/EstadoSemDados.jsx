@@ -1,4 +1,4 @@
-const TITULO = 'Sem dados para esta oferta/edição'
+const TITULO = 'Não há dados para esta oferta e edição'
 
 export default function EstadoSemDados({ rotuloOferta, ano, mensagem }) {
   const texto = typeof mensagem === 'string' ? mensagem.trim() : ''

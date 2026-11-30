@@ -108,7 +108,7 @@ export default function Acoes({ ofertaId, rotuloOferta, onSessaoExpirada }) {
       setTela('erro')
       return
     }
-    setAcoes(r.dados.acoes)
+    setAcoes(Array.isArray(r.dados.acoes) ? r.dados.acoes : [])
     setTela('pronto')
   }
 
@@ -163,9 +163,7 @@ export default function Acoes({ ofertaId, rotuloOferta, onSessaoExpirada }) {
 
         {retorno && <AlertaSucesso texto={retorno.mensagem} onFechar={() => setRetorno(null)} />}
         {retorno && retorno.aviso && (
-          <div className="alert alert-warning mb-3" role="status">
-            {retorno.aviso}
-          </div>
+          <AlertaSucesso texto={retorno.aviso} onFechar={() => setRetorno(null)} variante="warning" />
         )}
 
         {tela === 'carregando' && (

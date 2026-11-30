@@ -32,7 +32,7 @@ Decisão: **o arquivo físico também é removido**.
 
 - Ao excluir uma ação com anexo, o registro é removido do banco e o arquivo correspondente em `app/uploads/` também é apagado.
 - Exceção: se outra ação ainda referenciar o mesmo arquivo, o arquivo é mantido.
-- Se o registro for excluído mas o arquivo não puder ser removido do disco (por exemplo, já não existir ou faltar permissão), a exclusão da ação continua valendo. A resposta da API traz o campo `aviso` (e o evento é gravado no log de erros do PHP). A tela de ações ainda não existe no frontend atual, então hoje o aviso aparece apenas na resposta da API (ver seção 8).
+- Se o registro for excluído mas o arquivo não puder ser removido do servidor (por exemplo, já não existir ou faltar permissão), a exclusão da ação continua valendo. A resposta da API traz o campo `aviso` (e o evento é gravado no log de erros do PHP). A tela de ações ainda não existe no frontend atual, então hoje o aviso aparece apenas na resposta da API (ver seção 8).
 - Na edição de uma ação:
   - **manter** o anexo (não enviar arquivo nem pedir remoção) não altera nada;
   - **substituir** grava o novo arquivo e apaga o antigo;

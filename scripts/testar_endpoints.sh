@@ -319,7 +319,7 @@ req GET "/api/resultado.php?oferta_id=$ID07&ano=1999"
 confere "ano inexistente -> 200" 200 "$CODE"
 campo "ano inexistente: ok:true" 'd["ok"]' true
 campo "ano inexistente: resultado null" 'd["resultado"]' null
-campo "ano inexistente: mensagem" 'd["mensagem"]' '"Sem dados para esta oferta/edição."'
+campo "ano inexistente: mensagem" 'd["mensagem"]' '"Não há dados para esta oferta e edição."'
 req GET "/api/resultado.php?oferta_id=999&ano=2015"; confere "oferta_id=999 -> 404" 404 "$CODE"
 req GET "/api/resultado.php";                         confere "sem oferta_id -> 422" 422 "$CODE"
 req GET "/api/resultado.php?oferta_id=abc";           confere "oferta_id=abc -> 422" 422 "$CODE"
@@ -398,11 +398,11 @@ campo "acoes ?oferta_id=999: mensagem" 'd["erro"]' '"Oferta não encontrada."'
 req GET "/api/acoes.php";                  confere "acoes sem parâmetros -> 422" 422 "$CODE"
 campo "acoes sem parâmetros: mensagem" 'd["erro"]' '"Informe a oferta ou a ação desejada."'
 req GET "/api/acoes.php?id=abc";           confere "acoes ?id=abc -> 422" 422 "$CODE"
-campo "acoes ?id=abc: mensagem" 'd["erro"]' '"Dados inválidos. Recarregue a página e tente novamente."'
+campo "acoes ?id=abc: mensagem" 'd["erro"]' '"Os dados enviados são inválidos. Recarregue a página e tente novamente."'
 req GET "/api/acoes.php?oferta_id=0";      confere "acoes ?oferta_id=0 -> 422" 422 "$CODE"
 req GET "/api/acoes.php?oferta_id=abc";    confere "acoes ?oferta_id=abc -> 422" 422 "$CODE"
 req PUT "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "PUT acoes -> 405" 405 "$CODE"
-campo "PUT acoes: mensagem" 'd["erro"]' '"Método não permitido."'
+campo "PUT acoes: mensagem" 'd["erro"]' '"Operação não permitida."'
 req PATCH "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "PATCH acoes -> 405" 405 "$CODE"
 req GET "/api/acoes.php?id=$ACAO_SEM_ANEXO"; confere "ação demo continua existindo após PUT/PATCH -> 200" 200 "$CODE"
 
@@ -527,7 +527,7 @@ campo "422: formato da resposta" '[d["ok"], d["erro"]]' '[false, "Corrija os cam
 campo "422: mensagem do prazo ausente" 'd["campos"]["prazo"]' '"Informe o prazo da ação."'
 rejeita "vários erros juntos" "$A" "{$O7,\"titulo\":\"\",\"descricao\":\"\",\"situacao\":\"x\",\"responsavel\":\"\",\"prazo\":\"2026-02-30\"}" prazo
 campo "vários erros: 5 campos" 'sorted(d["campos"].keys())' '["descricao", "prazo", "responsavel", "situacao", "titulo"]'
-campo "mensagem do prazo inválido" 'd["campos"]["prazo"]' '"Informe uma data válida no formato AAAA-MM-DD."'
+campo "mensagem do prazo inválido" 'd["campos"]["prazo"]' '"Informe uma data válida."'
 post_json "$A" "{\"oferta_id\":999,$T,$D}"
 confere "oferta_id=999 -> 404" 404 "$CODE"
 campo "oferta_id=999: mensagem" 'd["erro"]' '"Oferta não encontrada."'
@@ -540,7 +540,7 @@ post_json "$A" ''
 confere "corpo JSON vazio -> 422 (T22)" 422 "$CODE"
 req POST "$A?id=abc" -d "titulo=x"
 confere "POST com ?id=abc -> 422" 422 "$CODE"
-campo "?id=abc: mensagem" 'd["erro"]' '"Dados inválidos. Recarregue a página e tente novamente."'
+campo "?id=abc: mensagem" 'd["erro"]' '"Os dados enviados são inválidos. Recarregue a página e tente novamente."'
 req POST "$A?id=0" -d "titulo=x";  confere "POST com ?id=0 -> 422" 422 "$CODE"
 req POST "$A?id=-3" -d "titulo=x"; confere "POST com ?id=-3 -> 422" 422 "$CODE"
 confere "nada gravado nos erros de cadastro (O07)" "$T7" "$(total_acoes "$ID07")"
@@ -622,7 +622,7 @@ confere "excluir a mesma ação de novo -> 404" 404 "$CODE"
 campo "excluir de novo: mensagem" 'd["erro"]' '"Ação não encontrada."'
 req DELETE "$A?id=999999";  confere "DELETE id inexistente -> 404" 404 "$CODE"
 req DELETE "$A?id=abc";     confere "DELETE id=abc -> 422" 422 "$CODE"
-campo "DELETE id=abc: mensagem" 'd["erro"]' '"Dados inválidos. Recarregue a página e tente novamente."'
+campo "DELETE id=abc: mensagem" 'd["erro"]' '"Os dados enviados são inválidos. Recarregue a página e tente novamente."'
 req DELETE "$A?id=0";       confere "DELETE id=0 -> 422" 422 "$CODE"
 req DELETE "$A?id=-1";      confere "DELETE id=-1 -> 422" 422 "$CODE"
 req DELETE "$A?id[]=1";     confere "DELETE id[]=1 -> 422" 422 "$CODE"
@@ -775,7 +775,7 @@ matriz_acao() {
     post_json "$CAM" "$(corpo_com prazo '"1999-12-31"')"
     campo "$MODO: mensagem do prazo fora do intervalo" 'd["campos"]["prazo"]' '"Informe um prazo entre 2000 e 2100."'
     post_json "$CAM" "$(corpo_com prazo '"2026-02-30"')"
-    campo "$MODO: mensagem do prazo impossível" 'd["campos"]["prazo"]' '"Informe uma data válida no formato AAAA-MM-DD."'
+    campo "$MODO: mensagem do prazo impossível" 'd["campos"]["prazo"]' '"Informe uma data válida."'
     caso_form "prazo vazio" prazo ''
     # --- oferta_id (só no cadastro) ---
     if [ "$MODO" = cadastro ]; then
@@ -1081,7 +1081,7 @@ if php -r 'exit(class_exists("finfo") ? 0 : 1);' >/dev/null 2>&1; then
 else
     echo "(extensão fileinfo ausente no PHP CLI: conferência do conteúdo com finfo ignorada)"
 fi
-rejeita_anexo "anexo vazio (0 bytes)" "$T23/vazio.pdf" "vazio.pdf" "O arquivo enviado está vazio."
+rejeita_anexo "anexo vazio (0 bytes)" "$T23/vazio.pdf" "vazio.pdf" "O anexo enviado está vazio."
 rejeita_anexo "anexo com 2 MB + 1 byte" "$T23/2mb_mais1.pdf" "grande.pdf" "$MSG_2MB"
 rejeita_anexo "anexo de 3 MB" "$T23/3mb.pdf" "tres_mb.pdf" "$MSG_2MB"
 rejeita_anexo "corpo acima do post_max_size (9 MB)" "$T23/9mb.pdf" "enorme.pdf" "$MSG_2MB"
@@ -1090,7 +1090,7 @@ rejeita_anexo "corpo acima do post_max_size (9 MB)" "$T23/9mb.pdf" "enorme.pdf" 
 antes="$(lista_up)"; t0="$(total_acoes "$ID07")"
 req POST "$A" "${CAMPOS_T23[@]}" --form-string "titulo=T23-TMP varios" -F "anexo[]=@$T23/ok.pdf;filename=a.pdf" -F "anexo[]=@$T23/ok2.pdf;filename=b.pdf"
 confere "dois arquivos em anexo[] -> 422" 422 "$CODE"
-campo "anexo[]: mensagem" 'd["campos"]["anexo"]' '"Envie apenas um arquivo por ação."'
+campo "anexo[]: mensagem" 'd["campos"]["anexo"]' '"Envie apenas um anexo por ação."'
 confere "anexo[]: nenhum arquivo novo em app/uploads/" "$antes" "$(lista_up)"
 confere "anexo[]: nada gravado no banco" "$t0" "$(total_acoes "$ID07")"
 
@@ -1274,8 +1274,8 @@ T25_IDS=()
 T25="$T23"   # reaproveita os arquivos de teste da seção j (ok.pdf, ok.png, ok.jpg, 2mb.pdf, ...)
 printf '%%PDF-1.4\n3 0 obj<<>>endobj\ntrailer<<>>\n%%%%EOF\n' >"$T25/ok3.pdf"
 MSG_CONFLITO="Escolha substituir ou remover o anexo, não as duas coisas."
-MSG_VAZIO="O arquivo enviado está vazio."
-MSG_VARIOS="Envie apenas um arquivo por ação."
+MSG_VAZIO="O anexo enviado está vazio."
+MSG_VARIOS="Envie apenas um anexo por ação."
 
 # Acesso direto ao banco só para montar cenários de teste da T25 (títulos "T25-TMP").
 #   php_t25 ins OFERTA TITULO NOME ARQUIVO -> insere uma ação com esse anexo cru; imprime o id
@@ -1596,7 +1596,7 @@ if [ $EXTRAS -eq 1 ]; then
     case "$IDA$IDB" in *[!0-9]*|"") falha "inserir ofertas temporárias" "saída: $IDS"; IDA=0; IDB=0 ;; esac
     req POST /api/login.php -H 'Content-Type: application/json' -d '{"login":"demo","senha":"demo123"}'
 
-    MSG_RES='"Sem dados para esta oferta/edição."'
+    MSG_RES='"Não há dados para esta oferta e edição."'
     # oferta sem nenhum resultado
     req GET "/api/resultado.php?oferta_id=$IDB&ano=2022"
     confere "sem resultados + ano -> 200" 200 "$CODE"
@@ -1658,7 +1658,7 @@ if [ $EXTRAS -eq 1 ]; then
     req DELETE "$A?id=$T21_ID"
     confere "DELETE com arquivo inexistente -> 200" 200 "$CODE"
     campo "arquivo inexistente: arquivo_removido false" 'd["arquivo_removido"]' false
-    campo "arquivo inexistente: aviso" 'd["aviso"]' '"A ação foi excluída, mas o arquivo anexo não pôde ser removido do disco."'
+    campo "arquivo inexistente: aviso" 'd["aviso"]' '"A ação foi excluída, mas o anexo não pôde ser removido do servidor."'
     req GET "$A?id=$T21_ID"; confere "arquivo inexistente: linha removida (GET -> 404)" 404 "$CODE"
     # e) dois registros com o mesmo arquivo
     printf 'teste' >"$UP/teste_t21_e.txt"
