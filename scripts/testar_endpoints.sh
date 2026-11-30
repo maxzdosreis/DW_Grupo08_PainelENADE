@@ -686,6 +686,8 @@ matriz_acao() {
         caso "$f com \\x0C" "$f" '"a\u000cb"'
         caso "$f com \\x1F" "$f" '"a\u001fb"'
         caso "$f com DEL (\\x7F)" "$f" '"a\u007fb"'
+        caso "$f com controle C1 (U+0081)" "$f" '"a\u0081b"'
+        caso "$f com controle C1 (U+009F) no fim" "$f" '"abc\u009f"'
         caso_form "$f com UTF-8 inválido" "$f" 'a%FFb'
         caso_form "$f com UTF-8 truncado" "$f" 'ab%C3'
         caso_form "$f com byte nulo" "$f" 'a%00b'
