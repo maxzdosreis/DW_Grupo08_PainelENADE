@@ -72,3 +72,15 @@ export function descreverVariacaoFaixa(variacao) {
   if (n > 0) return { texto: `↑ +${modulo} ${unidade}`, tipo: 'positivo' }
   return { texto: `↓ −${modulo} ${unidade}`, tipo: 'negativo' }
 }
+
+export function formatarData(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? '').slice(0, 10))
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : VAZIO
+}
+
+export function classeSituacao(situacao) {
+  if (situacao === 'Concluída') return 'badge-situacao badge-situacao--concluida'
+  if (situacao === 'Em andamento') return 'badge-situacao badge-situacao--andamento'
+  if (situacao === 'Planejada') return 'badge-situacao badge-situacao--planejada'
+  return 'badge-situacao badge-situacao--outra'
+}

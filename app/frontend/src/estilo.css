@@ -386,6 +386,126 @@ body {
   overflow-wrap: anywhere;
 }
 
+.card-acoes {
+  border: 0;
+  border-top: 3px solid var(--amarelo);
+}
+
+.acoes-oferta {
+  overflow-wrap: anywhere;
+}
+
+.tabela-acoes th,
+.tabela-acoes td {
+  vertical-align: middle;
+}
+
+.tabela-acoes .acao-titulo {
+  min-width: 12rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tabela-acoes .acao-responsavel,
+.tabela-acoes .acao-anexo {
+  min-width: 8rem;
+  overflow-wrap: anywhere;
+}
+
+.anexo-nome {
+  overflow-wrap: anywhere;
+}
+
+.botoes-opcoes {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: nowrap;
+}
+
+.botoes-opcoes .btn {
+  white-space: nowrap;
+}
+
+.badge-situacao {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge-situacao--concluida {
+  background: #dff3e8;
+  color: #146c43;
+}
+
+.badge-situacao--andamento {
+  background: #dbeafe;
+  color: #0b3a6b;
+}
+
+.badge-situacao--planejada {
+  background: #fff1c2;
+  color: #7a5400;
+}
+
+.badge-situacao--outra {
+  background: #e9ecef;
+  color: #495057;
+}
+
+.modal-acao {
+  overflow-y: auto;
+}
+
+.modal-acao .modal-content {
+  border: 0;
+  border-top: 4px solid var(--amarelo);
+}
+
+.modal-acao .modal-title {
+  color: var(--azul);
+  font-weight: 700;
+}
+
+.modal-acao .modal-content:focus {
+  outline: none;
+}
+
+.detalhes-acao dt {
+  margin-top: 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5b6877;
+}
+
+.detalhes-acao dt:first-child {
+  margin-top: 0;
+}
+
+.detalhes-acao dd {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+
+.texto-com-quebras {
+  white-space: pre-wrap;
+}
+
+@media (max-width: 575.98px) {
+  .modal-acao .modal-dialog {
+    margin: 0.5rem;
+    max-width: none;
+  }
+
+  .modal-acao .modal-footer .btn {
+    flex: 1 1 auto;
+  }
+}
+
 @media (max-width: 480px) {
   .cartao-login .card-body {
     padding: 1.5rem !important;
