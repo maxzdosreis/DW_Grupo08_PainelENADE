@@ -245,6 +245,10 @@ function salvar_anexo_ou_responder_500(array $anexo): ?string
 
 function tratar_delete()
 {
+    // DECISÃO DO PROJETO: ao excluir uma ação com anexo, o arquivo físico em app/uploads/
+    // também é removido, exceto se outra ação ainda referenciar o mesmo arquivo. Se o
+    // registro for excluído mas o arquivo não puder ser apagado, a exclusão continua valendo
+    // e a resposta traz o campo "aviso". Ver README, seção 7.
     $id = ler_inteiro_query('id');
     if ($id === null || $id === false) {
         responder_422('Parâmetro inválido.', ['id' => 'Informe um número inteiro positivo.']);
