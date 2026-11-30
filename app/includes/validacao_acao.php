@@ -33,15 +33,14 @@ function validar_acao(array $dados, bool $criando)
             $erros[$campo] = $msgVazio;
             continue;
         }
-        // Arrays, números e booleanos não são texto: erro de validação.
-        if (!is_string($valor) || !mb_check_encoding($valor, 'UTF-8')) {
+        if (!is_string($valor) || preg_match('//u', $valor) !== 1) {
             $erros[$campo] = 'O valor informado para ' . $rotulo . ' é inválido.';
             continue;
         }
         $valor = trim($valor);
         if ($valor === '') {
             $erros[$campo] = $msgVazio;
-        } elseif (mb_strlen($valor, 'UTF-8') > $max) {
+        } elseif (strlen($valor) > $max * 4 || preg_match_all('/./su', $valor) > $max) {
             $erros[$campo] = $msgLongo;
         } else {
             $limpos[$campo] = $valor;
