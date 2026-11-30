@@ -12,11 +12,9 @@ function conectar()
 
     $arquivoConfig = __DIR__ . '/../config/config.php';
     if (!file_exists($arquivoConfig)) {
-        responder_json([
-            'ok' => false,
-            'erro' => 'Arquivo app/config/config.php não encontrado. '
-                . 'Copie app/config/config.example.php para app/config/config.php.',
-        ], 500);
+        error_log('Arquivo app/config/config.php não encontrado. '
+            . 'Copie app/config/config.example.php para app/config/config.php.');
+        responder_json(['ok' => false, 'erro' => 'Erro interno. Tente novamente.'], 500);
         exit;
     }
     require_once $arquivoConfig;

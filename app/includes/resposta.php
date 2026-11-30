@@ -1,5 +1,16 @@
 <?php
 
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+
+set_exception_handler(function ($e) {
+    error_log('Erro não tratado: ' . get_class($e) . ': ' . $e->getMessage()
+        . ' em ' . $e->getFile() . ':' . $e->getLine());
+    if (!headers_sent()) {
+        responder_json(['ok' => false, 'erro' => 'Erro interno. Tente novamente.'], 500);
+    }
+});
+
 function responder_json($dados, $status = 200)
 {
     http_response_code($status);

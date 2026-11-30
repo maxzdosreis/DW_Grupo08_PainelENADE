@@ -1,6 +1,18 @@
 export const API_BASE = import.meta.env.DEV ? '/api' : '../api'
 
-const ERRO_REDE = 'Não foi possível conectar ao servidor.'
+export const ERRO_REDE =
+  'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.'
+export const ERRO_INESPERADO = 'Resposta inesperada do servidor. Tente novamente.'
+export const ERRO_INTERNO = 'Erro interno. Tente novamente.'
+export const ERRO_SESSAO = 'Sua sessão expirou. Entre novamente.'
+
+function erroPorStatus(status) {
+  if (status === 401) return ERRO_SESSAO
+  if (status === 404) return 'Não encontrado. Atualize a página e tente novamente.'
+  if (status === 413) return 'O anexo deve ter no máximo 2 MB.'
+  if (status >= 500) return ERRO_INTERNO
+  return ERRO_INESPERADO
+}
 
 export async function pedir(caminho, opcoes = {}) {
   const { metodo = 'GET', corpo } = opcoes
@@ -16,17 +28,33 @@ export async function pedir(caminho, opcoes = {}) {
     config.body = JSON.stringify(corpo)
   }
 
+  let resposta
   try {
-    const resposta = await fetch(`${API_BASE}/${caminho}`, config)
-    const dados = await resposta.json().catch(() => null)
-    return {
-      ok: resposta.ok && dados !== null && dados.ok !== false,
-      status: resposta.status,
-      dados: dados ?? { ok: false, erro: 'Resposta inesperada do servidor.' },
-    }
+    resposta = await fetch(`${API_BASE}/${caminho}`, config)
   } catch {
     return { ok: false, status: 0, dados: { ok: false, erro: ERRO_REDE } }
   }
+
+  let dados = null
+  try {
+    dados = await resposta.json()
+  } catch {
+    dados = null
+  }
+
+  if (dados === null || typeof dados !== 'object' || Array.isArray(dados)) {
+    return {
+      ok: false,
+      status: resposta.status,
+      dados: { ok: false, erro: erroPorStatus(resposta.status) },
+    }
+  }
+
+  const ok = resposta.ok && dados.ok !== false
+  if (!ok && (typeof dados.erro !== 'string' || dados.erro.trim() === '')) {
+    dados = { ...dados, ok: false, erro: erroPorStatus(resposta.status) }
+  }
+  return { ok, status: resposta.status, dados }
 }
 
 export function login(login, senha) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { buscarHistorico, buscarResultado, listarOfertas, logout } from '../api.js'
+import { ERRO_REDE, buscarHistorico, buscarResultado, listarOfertas, logout } from '../api.js'
 import { textoRodape } from '../formatacao.js'
 import Acoes from './Acoes.jsx'
 import AvisoOrigem from './AvisoOrigem.jsx'
@@ -10,7 +10,8 @@ import Filtros from './Filtros.jsx'
 import Sintese from './Sintese.jsx'
 import TabelaHistorico from './TabelaHistorico.jsx'
 
-const ERRO_REDE = 'Não foi possível conectar ao servidor.'
+const MSG_OFERTA_REMOVIDA =
+  'Esta oferta não está mais disponível. Escolha outra oferta nos filtros.'
 
 function anoMaisRecente(oferta) {
   if (!oferta || oferta.edicoes.length === 0) return null
@@ -66,7 +67,7 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
 
     const falha = [resultado, historico].find((r) => r && !r.ok)
     if (falha) {
-      setErro(falha.dados.erro || ERRO_REDE)
+      setErro(falha.status === 404 ? MSG_OFERTA_REMOVIDA : falha.dados.erro || ERRO_REDE)
       setErroInicial(false)
       setTela('erro')
       return
@@ -119,7 +120,7 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
     if (lista.length === 0) {
       setErro('Nenhuma oferta de curso disponível.')
       setErroInicial(true)
-      setTela('erro')
+      setTela('vazio')
       return
     }
 
@@ -204,9 +205,15 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
         {recorte && <p className="small text-secondary mb-3">Recorte {recorte}</p>}
 
         {tela === 'carregando' && (
-          <div className="d-flex align-items-center gap-2 py-5 justify-content-center">
-            <div className="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true" />
+          <div className="d-flex align-items-center gap-2 py-5 justify-content-center" role="status">
+            <div className="spinner-border spinner-border-sm text-primary" aria-hidden="true" />
             <span>Carregando...</span>
+          </div>
+        )}
+
+        {tela === 'vazio' && (
+          <div className="alert alert-info" role="status">
+            {erro}
           </div>
         )}
 
@@ -216,9 +223,11 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
             role="alert"
           >
             <span>{erro}</span>
-            <button type="button" className="btn btn-sm btn-outline-danger" onClick={tentarNovamente}>
-              Tentar novamente
-            </button>
+            {erro !== MSG_OFERTA_REMOVIDA && (
+              <button type="button" className="btn btn-sm btn-outline-danger" onClick={tentarNovamente}>
+                Tentar novamente
+              </button>
+            )}
           </div>
         )}
 
@@ -235,8 +244,8 @@ export default function Painel({ usuario, onSair, onSessaoExpirada }) {
         )}
 
         {consultando && tela !== 'carregando' && (
-          <div className="d-flex align-items-center gap-2 py-5 justify-content-center">
-            <div className="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true" />
+          <div className="d-flex align-items-center gap-2 py-5 justify-content-center" role="status">
+            <div className="spinner-border spinner-border-sm text-primary" aria-hidden="true" />
             <span>Carregando...</span>
           </div>
         )}
