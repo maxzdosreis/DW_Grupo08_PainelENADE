@@ -34,11 +34,17 @@ function tratar_get()
     $ofertaId = ler_inteiro_query('oferta_id');
 
     if ($id === false || $ofertaId === false) {
-        responder_json(['ok' => false, 'erro' => 'Parâmetro inválido.'], 422);
+        $campos = [];
+        foreach (['id' => $id, 'oferta_id' => $ofertaId] as $nome => $v) {
+            if ($v === false) {
+                $campos[$nome] = 'Informe um número inteiro positivo.';
+            }
+        }
+        responder_422('Parâmetro inválido.', $campos);
         return;
     }
     if ($id === null && $ofertaId === null) {
-        responder_json(['ok' => false, 'erro' => 'Informe oferta_id ou id.'], 422);
+        responder_422('Informe oferta_id ou id.', ['oferta_id' => 'Informe oferta_id ou id.']);
         return;
     }
 
@@ -78,7 +84,7 @@ function tratar_post()
 {
     $id = ler_inteiro_query('id');
     if ($id === false) {
-        responder_json(['ok' => false, 'erro' => 'Parâmetro inválido.'], 422);
+        responder_422('Parâmetro inválido.', ['id' => 'Informe um número inteiro positivo.']);
         return;
     }
 
@@ -129,17 +135,12 @@ function tratar_post()
     }
 }
 
-// DELETE /api/acoes.php?id=N — exclui uma ação de acompanhamento.
-//
-// Decisão de projeto: se a ação tinha anexo, o arquivo físico em app/uploads/ também é
-// removido, para não deixar arquivos órfãos. O registro no banco é apagado PRIMEIRO e é
-// ele que manda: se o arquivo não puder ser apagado, a resposta continua 200, com aviso.
-// O arquivo é preservado quando outra ação ainda referencia o mesmo anexo_arquivo.
+
 function tratar_delete()
 {
     $id = ler_inteiro_query('id');
     if ($id === null || $id === false) {
-        responder_json(['ok' => false, 'erro' => 'Parâmetro inválido.'], 422);
+        responder_422('Parâmetro inválido.', ['id' => 'Informe um número inteiro positivo.']);
         return;
     }
 
@@ -153,7 +154,6 @@ function tratar_delete()
         }
 
         if (!excluir_acao($pdo, $id)) {
-            // Outra requisição já excluiu a ação entre a busca e o DELETE.
             responder_json(['ok' => false, 'erro' => 'Ação não encontrada.'], 404);
             return;
         }

@@ -90,7 +90,7 @@ limpar() {
             echo "Ações de teste da T20 removidas do banco ($(cat "$TMP/limpeza.txt") linha(s))."
         else
             echo "AVISO: não foi possível remover as ações de teste (ids: ${CRIADAS[*]:-nenhum})." >&2
-            echo "       Apague no banco: DELETE FROM acao WHERE titulo LIKE 'T20-TMP%' OR titulo LIKE 'T21-TMP%';" >&2
+            echo "       Apague no banco: DELETE FROM acao WHERE titulo LIKE 'T20-TMP%' OR titulo LIKE 'T21-TMP%' OR titulo LIKE 'T22-TMP%';" >&2
         fi
     fi
     # arquivos temporários da T21 (nunca mexe nos demo_*)
@@ -141,7 +141,7 @@ PHP
 }
 
 # Remove as ações criadas pelos testes da T20/T21 que sobraram (ex.: teste interrompido).
-# Apaga só os ids registrados e os títulos que começam com "T20-TMP" ou "T21-TMP".
+# Apaga só os ids registrados e os títulos que começam com "T20-TMP", "T21-TMP" ou "T22-TMP".
 php_limpar_t20() {
     local opts=()
     if ! php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);' >/dev/null 2>&1; then
@@ -161,8 +161,8 @@ foreach (array_slice($argv, 2) as $id) {
         $total += $porId->rowCount();
     }
 }
-$porTitulo = $pdo->prepare('DELETE FROM acao WHERE titulo LIKE ? OR titulo LIKE ?');
-$porTitulo->execute(['T20-TMP%', 'T21-TMP%']);
+$porTitulo = $pdo->prepare('DELETE FROM acao WHERE titulo LIKE ? OR titulo LIKE ? OR titulo LIKE ?');
+$porTitulo->execute(['T20-TMP%', 'T21-TMP%', 'T22-TMP%']);
 echo $total + $porTitulo->rowCount();
 PHP
     php "${opts[@]}" "$TMP/limpar_t20.php" "$RAIZ" "$@"
@@ -184,7 +184,7 @@ $pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB
     DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if ($argv[2] === 'anexo') {
     $st = $pdo->prepare("UPDATE acao SET anexo_arquivo = ?, anexo_nome_original = 'teste.txt'
-                         WHERE id = ? AND titulo LIKE 'T21-TMP%'");
+                         WHERE id = ? AND (titulo LIKE 'T21-TMP%' OR titulo LIKE 'T22-TMP%')");
     $st->execute([$argv[4], (int) $argv[3]]);
     echo $st->rowCount();
 }
@@ -476,7 +476,7 @@ campo "JSON inválido: mensagem" 'd["erro"]' '"Corpo da requisição inválido."
 post_json "$A" '"só texto"'
 confere "JSON que não é objeto -> 400" 400 "$CODE"
 post_json "$A" ''
-confere "corpo JSON vazio -> 400" 400 "$CODE"
+confere "corpo JSON vazio -> 422 (T22)" 422 "$CODE"
 req POST "$A?id=abc" -d "titulo=x"
 confere "POST com ?id=abc -> 422" 422 "$CODE"
 campo "?id=abc: mensagem" 'd["erro"]' '"Parâmetro inválido."'
@@ -573,6 +573,334 @@ confere "ação demo com anexo intacta -> 200" 200 "$CODE"
 campo "ação demo com anexo: arquivo existe" 'd["acao"]["anexo"]["existe"]' true
 req GET "$A?id=$ACAO_SEM_ANEXO"
 confere "ação demo sem anexo intacta -> 200" 200 "$CODE"
+
+# ---------- i) validação no servidor (T22) ----------
+# Matriz de validação de ações (cadastro e edição) e de login. Cada caso inválido confere
+# o status HTTP, o campo em "campos" e que NADA mudou no banco (snapshot de todas as ações
+# das duas ofertas + da ação editada antes e depois). Títulos de teste começam com "T22-TMP";
+# as ações criadas são removidas no final (limpar). Ações e arquivos demo não são tocados.
+echo "-- i) validação (T22) --"
+PHP_LOG_ANTES=0
+if [ -n "${PHP_ERROR_LOG:-}" ] && [ -f "$PHP_ERROR_LOG" ]; then PHP_LOG_ANTES="$(wc -l <"$PHP_ERROR_LOG")"; fi
+
+rep() { head -c "$2" /dev/zero | tr '\0' "$1"; }   # rep CARACTERE_ASCII N
+repu() { local i out=""; for ((i = 0; i < $2; i++)); do out="$out$1"; done; printf '%s' "$out"; }  # repu "é" N
+
+TARGET=""
+snap() { # estado de todas as ações das duas ofertas (+ a ação alvo, se houver)
+    local s
+    req GET "$A?oferta_id=$ID07"; s="$BODY"
+    req GET "$A?oferta_id=$ID35"; s="$s$BODY"
+    if [ -n "$TARGET" ]; then req GET "$A?id=$TARGET"; s="$s$BODY"; fi
+    printf '%s' "$s"
+}
+sem_mudanca() { # snapshot_antes, descrição
+    local depois
+    depois="$(snap)"
+    if [ "$1" = "$depois" ]; then ok "$2: nada gravado ou alterado"; else falha "$2: nada gravado ou alterado" "o banco mudou"; fi
+}
+
+declare -A PADRAO
+corpo_com() { # campo valor_json_bruto ("__OMITIR__" omite o campo)
+    local k out="" v
+    PADRAO=([titulo]='"T22-TMP ok"' [descricao]='"d"' [responsavel]='"r"' [situacao]='"Planejada"' [prazo]='"2027-01-01"' [oferta_id]="$ID07")
+    if [ -n "$1" ]; then PADRAO[$1]="$2"; fi
+    for k in oferta_id titulo descricao responsavel situacao prazo; do
+        if [ "$k" = oferta_id ] && [ "$MODO" = edição ]; then continue; fi
+        v="${PADRAO[$k]}"
+        if [ "$v" = "__OMITIR__" ]; then continue; fi
+        out="$out${out:+,}\"$k\":$v"
+    done
+    printf '{%s}' "$out"
+}
+form_com() { # campo valor_urlencoded
+    local k out="" v
+    PADRAO=([titulo]='T22-TMP+ok' [descricao]='d' [responsavel]='r' [situacao]='Planejada' [prazo]='2027-01-01' [oferta_id]="$ID07")
+    if [ -n "$1" ]; then PADRAO[$1]="$2"; fi
+    for k in oferta_id titulo descricao responsavel situacao prazo; do
+        if [ "$k" = oferta_id ] && [ "$MODO" = edição ]; then continue; fi
+        out="$out${out:+&}$k=${PADRAO[$k]}"
+    done
+    printf '%s' "$out"
+}
+
+# rejeita_v DESCRIÇÃO CAMPO CORPO_JSON: 422 com erro no campo, formato padrão e banco intacto
+rejeita_v() {
+    local antes d="$MODO: $1"
+    antes="$(snap)"
+    post_json "$CAM" "$3"
+    confere "$d -> 422" 422 "$CODE"
+    campo "$d: mensagem no campo $2" "isinstance(d[\"campos\"].get(\"$2\"), str) and d[\"campos\"][\"$2\"]!=\"\"" true
+    campo "$d: formato {ok:false, erro, campos}" '[d["ok"], d["erro"]]' '[false, "Corrija os campos indicados."]'
+    sem_mudanca "$antes" "$d"
+}
+caso() { rejeita_v "$1" "$2" "$(corpo_com "$2" "$3")"; }
+caso_form() { # descrição campo valor_urlencoded
+    local antes d="$MODO: formulário, $1"
+    antes="$(snap)"
+    req POST "$CAM" --data-binary "$(form_com "$2" "$3")"
+    confere "$d -> 422" 422 "$CODE"
+    campo "$d: mensagem no campo $2" "isinstance(d[\"campos\"].get(\"$2\"), str) and d[\"campos\"][\"$2\"]!=\"\"" true
+    sem_mudanca "$antes" "$d"
+}
+# recusa_400 DESCRIÇÃO ARQUIVO: corpo JSON malformado -> 400 e banco intacto
+recusa_400() {
+    local antes d="$MODO: $1"
+    antes="$(snap)"
+    req POST "$CAM" -H 'Content-Type: application/json; charset=utf-8' --data-binary "@$2"
+    confere "$d -> 400" 400 "$CODE"
+    campo "$d: mensagem" 'd["erro"]' '"Corpo da requisição inválido."'
+    sem_mudanca "$antes" "$d"
+}
+# aceita DESCRIÇÃO CAMPO VALOR_JSON EXPRESSÃO_PY ESPERADO: caso válido (201 no cadastro, 200 na edição)
+aceita() {
+    local esperado=200 d="$MODO: $1"
+    if [ "$MODO" = cadastro ]; then esperado=201; fi
+    post_json "$CAM" "$(corpo_com "$2" "$3")"
+    confere "$d -> $esperado" "$esperado" "$CODE"
+    if [ "$MODO" = cadastro ]; then guardar_criada; fi
+    if [ -n "$4" ]; then campo "$d: valor gravado" "$4" "$5"; fi
+}
+
+matriz_acao() {
+    local f max M
+    # --- textos: título, descrição, responsável ---
+    for f in titulo descricao responsavel; do
+        case "$f" in titulo) max=150 ;; descricao) max=2000 ;; responsavel) max=100 ;; esac
+        caso "$f vazio" "$f" '""'
+        caso "$f só com espaços" "$f" '"     "'
+        caso "$f com $((max + 1)) caracteres" "$f" "\"$(rep x $((max + 1)))\""
+        caso "$f com $((max + 1)) caracteres acentuados" "$f" "\"$(repu é $((max + 1)))\""
+        caso "$f null" "$f" 'null'
+        caso "$f ausente" "$f" '__OMITIR__'
+        caso "$f número" "$f" '123'
+        caso "$f booleano" "$f" 'true'
+        caso "$f array" "$f" '["a"]'
+        caso "$f objeto" "$f" '{"a":1}'
+        caso "$f com byte nulo no meio" "$f" '"a\u0000b"'
+        caso "$f com byte nulo no fim" "$f" '"abc\u0000"'
+        caso "$f só com byte nulo" "$f" '"\u0000"'
+        caso "$f com \\x01" "$f" '"a\u0001b"'
+        caso "$f com \\x08" "$f" '"a\u0008b"'
+        caso "$f com \\x0B no começo" "$f" '"\u000babc"'
+        caso "$f com \\x0C" "$f" '"a\u000cb"'
+        caso "$f com \\x1F" "$f" '"a\u001fb"'
+        caso "$f com DEL (\\x7F)" "$f" '"a\u007fb"'
+        caso_form "$f com UTF-8 inválido" "$f" 'a%FFb'
+        caso_form "$f com UTF-8 truncado" "$f" 'ab%C3'
+        caso_form "$f com byte nulo" "$f" 'a%00b'
+    done
+    for f in titulo responsavel; do
+        caso "$f com \\n no meio" "$f" '"a\nb"'
+        caso "$f com \\r\\n" "$f" '"a\r\nb"'
+        caso "$f com \\n no fim" "$f" '"abc\n"'
+        caso "$f com tabulação" "$f" '"a\tb"'
+        caso "$f com separador de linha Unicode" "$f" '"a b"'
+    done
+    caso "descrição só com quebras e tabulação" descricao '" \n\t\r\n "'
+    # --- situação ---
+    for s in '""' '"   "' 'null' '__OMITIR__' '"concluida"' '"Concluida"' '"CONCLUÍDA"' '"Em Andamento"' '"planejada"' '"Cancelada"' '1' 'true' '[]' '{}' '["Planejada"]' '"Planejada\u0000"' '"Plan\u0000ejada"'; do
+        caso "situação $s" situacao "$s"
+    done
+    # --- prazo ---
+    for p in '""' '"   "' 'null' '__OMITIR__' '"2026-02-30"' '"2023-02-29"' '"30/11/2026"' '"2026-13-01"' '"2026-00-10"' '"2026-1-5"' '"26-01-01"' '"abc"' '"2026-11-30 10:00"' '"2026-11-30T00:00:00"' '20261130' 'true' '[]' '{}' '"2026-11-30\u0000"' '"2026-11-3\u0000"'; do
+        caso "prazo $p" prazo "$p"
+    done
+    for p in '"0000-00-00"' '"0001-01-01"' '"1000-01-01"' '"1999-12-31"' '"2101-01-01"' '"9999-12-31"'; do
+        caso "prazo fora do intervalo $p" prazo "$p"
+    done
+    post_json "$CAM" "$(corpo_com prazo '"1999-12-31"')"
+    campo "$MODO: mensagem do prazo fora do intervalo" 'd["campos"]["prazo"]' '"Informe um prazo entre 2000 e 2100."'
+    post_json "$CAM" "$(corpo_com prazo '"2026-02-30"')"
+    campo "$MODO: mensagem do prazo impossível" 'd["campos"]["prazo"]' '"Informe uma data válida no formato AAAA-MM-DD."'
+    caso_form "prazo vazio" prazo ''
+    # --- oferta_id (só no cadastro) ---
+    if [ "$MODO" = cadastro ]; then
+        for o in '__OMITIR__' 'null' '""' '0' '-1' '1.5' '"abc"' '"01"' '"1e3"' '"0x1"' '[1]' '{}' 'true' '9999999999' '"9999999999"' '"1\u0000"'; do
+            caso "oferta_id $o" oferta_id "$o"
+        done
+        # oferta inexistente: 404, nada gravado
+        local antes; antes="$(snap)"
+        post_json "$CAM" "$(corpo_com oferta_id 999999)"
+        confere "$MODO: oferta_id inexistente -> 404" 404 "$CODE"
+        campo "$MODO: oferta inexistente: mensagem" 'd["erro"]' '"Oferta não encontrada."'
+        sem_mudanca "$antes" "$MODO: oferta inexistente"
+    fi
+    # --- corpos vazios ---
+    local nomes_todos='["descricao", "oferta_id", "prazo", "responsavel", "situacao", "titulo"]'
+    if [ "$MODO" = edição ]; then nomes_todos='["descricao", "prazo", "responsavel", "situacao", "titulo"]'; fi
+    local c antes
+    for c in '' '   ' 'null' '[]' '{}' '[1,2]'; do
+        antes="$(snap)"
+        post_json "$CAM" "$c"
+        confere "$MODO: corpo JSON '$c' -> 422" 422 "$CODE"
+        campo "$MODO: corpo JSON '$c': lista todos os campos obrigatórios" 'sorted(d["campos"].keys())' "$nomes_todos"
+        campo "$MODO: corpo JSON '$c': formato" '[d["ok"], d["erro"]]' '[false, "Corrija os campos indicados."]'
+        sem_mudanca "$antes" "$MODO: corpo JSON '$c'"
+    done
+    antes="$(snap)"
+    req POST "$CAM" -d ""
+    confere "$MODO: formulário vazio -> 422" 422 "$CODE"
+    campo "$MODO: formulário vazio: lista todos os campos obrigatórios" 'sorted(d["campos"].keys())' "$nomes_todos"
+    sem_mudanca "$antes" "$MODO: formulário vazio"
+    # --- JSON malformado / UTF-8 inválido dentro do JSON: 400 ---
+    printf '%s' '{"titulo": quebrado' >"$TMP/m1.json"; recusa_400 "JSON malformado" "$TMP/m1.json"
+    printf '%s' '"só texto"' >"$TMP/m2.json"; recusa_400 "JSON escalar (texto)" "$TMP/m2.json"
+    printf '%s' '123' >"$TMP/m3.json"; recusa_400 "JSON escalar (número)" "$TMP/m3.json"
+    printf '{"titulo":"a\xffb","descricao":"d","situacao":"Planejada","responsavel":"r","prazo":"2027-01-01"}' >"$TMP/m4.json"
+    recusa_400 "JSON com UTF-8 inválido" "$TMP/m4.json"
+    printf '%s' '{"titulo":"a\ud800b"}' >"$TMP/m5.json"; recusa_400 "JSON com surrogate solto" "$TMP/m5.json"
+    # --- vários erros juntos ---
+    post_json "$CAM" "$(corpo_com titulo '""' | sed 's/"descricao":"d"/"descricao":""/; s/"prazo":"2027-01-01"/"prazo":"1999-01-01"/; s/"situacao":"Planejada"/"situacao":"x"/; s/"responsavel":"r"/"responsavel":["a"]/')"
+    confere "$MODO: vários erros juntos -> 422" 422 "$CODE"
+    campo "$MODO: vários erros: 5 campos" 'sorted(d["campos"].keys())' '["descricao", "prazo", "responsavel", "situacao", "titulo"]'
+    # --- campos extras desconhecidos: ignorados ---
+    local extras='"id":99999,"criado_em":"2000-01-01 00:00:00","anexo_arquivo":"hack.php","anexo_nome_original":"hack.php","oferta_id_x":1,"admin":true'
+    local base; base="$(corpo_com '' '')"
+    post_json "$CAM" "${base%\}},$extras}"
+    if [ "$MODO" = cadastro ]; then
+        confere "cadastro com campos extras -> 201" 201 "$CODE"
+        guardar_criada
+        campo "cadastro: id gerado pelo banco (extra 'id' ignorado)" 'd["acao"]["id"]!=99999' true
+        campo "cadastro: criado_em não veio do corpo" 'd["acao"]["criado_em"].startswith("2000")' false
+        campo "cadastro: sem anexo (extras anexo_* ignorados)" 'd["acao"]["anexo"]' null
+    else
+        confere "edição com campos extras -> 200" 200 "$CODE"
+        campo "edição: id inalterado" 'd["acao"]["id"]' "$TARGET"
+        campo "edição: criado_em inalterado" 'd["acao"]["criado_em"]' "$CRIADO_EM_ALVO"
+        campo "edição: anexo inalterado (extras anexo_* ignorados)" '[d["acao"]["anexo"]["arquivo"], d["acao"]["anexo"]["nome_original"]]' '["teste_t22_x.pdf", "teste.txt"]'
+        campo "edição: oferta inalterada" 'd["acao"]["oferta_id"]' "$ID07"
+    fi
+    # --- regressão: valores válidos continuam aceitos ---
+    aceita "acentos e emoji" titulo '"T22-TMP ação é ü ç ✓ 😀"' 'd["acao"]["titulo"]=="T22-TMP ação é ü ç ✓ \U0001F600"' true
+    aceita "aspas e SQL" titulo "\"T22-TMP '; DROP TABLE acao; -- \\\"aspas\\\"\"" 'd["acao"]["titulo"]=="T22-TMP \x27; DROP TABLE acao; -- \"aspas\""' true
+    aceita "<script> como texto" descricao '"<script>alert(1)</script>"' 'd["acao"]["descricao"]' '"<script>alert(1)</script>"'
+    aceita "descrição com quebras e tabulação" descricao '"linha1\nlinha2\r\nlinha3\ttab"' 'd["acao"]["descricao"]=="linha1\nlinha2\r\nlinha3\ttab"' true
+    aceita "título com 150 caracteres" titulo "\"$(rep x 150)\"" 'len(d["acao"]["titulo"])' 150
+    aceita "título com 150 caracteres acentuados" titulo "\"$(repu é 150)\"" 'len(d["acao"]["titulo"])' 150
+    aceita "descrição com 2000 caracteres" descricao "\"$(rep d 2000)\"" 'len(d["acao"]["descricao"])' 2000
+    aceita "descrição com 2000 caracteres acentuados" descricao "\"$(repu ã 2000)\"" 'len(d["acao"]["descricao"])' 2000
+    aceita "responsável com 100 caracteres" responsavel "\"$(rep r 100)\"" 'len(d["acao"]["responsavel"])' 100
+    aceita "responsável com apóstrofo e acento" responsavel "\"José d'Ávila\"" 'd["acao"]["responsavel"]=="José d\x27Ávila"' true
+    aceita "título e responsável com espaços nas pontas" responsavel '"  Ana  "' 'd["acao"]["responsavel"]' '"Ana"'
+    aceita "situação Concluída" situacao '"Concluída"' 'd["acao"]["situacao"]' '"Concluída"'
+    aceita "situação Em andamento" situacao '"Em andamento"' 'd["acao"]["situacao"]' '"Em andamento"'
+    aceita "prazo no passado (2020-01-31)" prazo '"2020-01-31"' 'd["acao"]["prazo"]' '"2020-01-31"'
+    aceita "prazo limite inferior (2000-01-01)" prazo '"2000-01-01"' 'd["acao"]["prazo"]' '"2000-01-01"'
+    aceita "prazo limite superior (2100-12-31)" prazo '"2100-12-31"' 'd["acao"]["prazo"]' '"2100-12-31"'
+    aceita "prazo bissexto (2024-02-29)" prazo '"2024-02-29"' 'd["acao"]["prazo"]' '"2024-02-29"'
+    aceita "prazo no futuro (2035-06-15)" prazo '"2035-06-15"' 'd["acao"]["prazo"]' '"2035-06-15"'
+    if [ "$MODO" = cadastro ]; then
+        aceita "oferta_id como texto" oferta_id "\"$ID35\"" 'd["acao"]["oferta"]["codigo"]' '"O35"'
+    fi
+    aceita "caso de referência (tudo válido)" '' '' 'd["ok"]' true
+}
+
+# ações de teste: uma a ser editada (com anexo fictício, para provar que a edição não o altera)
+MODO=cadastro; CAM="$A"; TARGET=""
+post_json "$A" "{$O7,\"titulo\":\"T22-TMP alvo da edição\",$BASE}"
+confere "T22: ação-alvo criada -> 201" 201 "$CODE"
+guardar_criada
+ID_T22="$(val 'd["acao"]["id"]')"
+php_t21 anexo "$ID_T22" teste_t22_x.pdf >/dev/null
+req GET "$A?id=$ID_T22"
+CRIADO_EM_ALVO="$(val 'd["acao"]["criado_em"]')"
+campo "T22: ação-alvo com anexo fictício" 'd["acao"]["anexo"]["arquivo"]' '"teste_t22_x.pdf"'
+
+echo "-- i) validação: cadastro --"
+MODO=cadastro; CAM="$A"; TARGET=""
+matriz_acao
+echo "-- i) validação: edição --"
+MODO=edição; CAM="$A?id=$ID_T22"; TARGET="$ID_T22"
+matriz_acao
+MODO=cadastro; TARGET=""
+
+# --- login ---
+echo "-- i) validação: login --"
+JAR_ORIG="$JAR"; JAR="$TMP/cookies_login.txt"; : >"$JAR"
+LG=/api/login.php
+login_rej() { # descrição campo corpo_json
+    post_json "$LG" "$3"
+    confere "login: $1 -> 422" 422 "$CODE"
+    campo "login: $1: mensagem no campo $2" "isinstance(d[\"campos\"].get(\"$2\"), str) and d[\"campos\"][\"$2\"]!=\"\"" true
+    campo "login: $1: formato {ok:false, erro, campos}" '[d["ok"], isinstance(d["erro"], str) and d["erro"]!="", isinstance(d["campos"], dict)]' '[false, true, true]'
+}
+login_401() { # descrição corpo_json
+    post_json "$LG" "$2"
+    confere "login: $1 -> 401" 401 "$CODE"
+    campo "login: $1: mensagem genérica" 'd["erro"]' '"Login ou senha inválidos."'
+}
+login_rej "login vazio" login '{"login":"","senha":"demo123"}'
+login_rej "login só com espaços" login '{"login":"   ","senha":"demo123"}'
+login_rej "senha vazia" senha '{"login":"demo","senha":""}'
+login_rej "senha só com espaços" senha '{"login":"demo","senha":"   "}'
+login_rej "login ausente" login '{"senha":"demo123"}'
+login_rej "senha ausente" senha '{"login":"demo"}'
+for c in '{}' '[]' 'null' ''; do
+    login_rej "corpo '$c': login" login "$c"
+    campo "login: corpo '$c': lista login e senha" 'sorted(d["campos"].keys())' '["login", "senha"]'
+done
+for v in 123 true '["demo"]' '{"a":1}' null 1.5; do
+    login_rej "login do tipo $v" login "{\"login\":$v,\"senha\":\"demo123\"}"
+    login_rej "senha do tipo $v" senha "{\"login\":\"demo\",\"senha\":$v}"
+done
+login_rej "login com 101 caracteres" login "{\"login\":\"$(rep a 101)\",\"senha\":\"demo123\"}"
+login_rej "senha com 201 caracteres" senha "{\"login\":\"demo\",\"senha\":\"$(rep a 201)\"}"
+login_rej "senha gigante (50000 caracteres)" senha "{\"login\":\"demo\",\"senha\":\"$(rep a 50000)\"}"
+login_rej "login gigante (50000 caracteres)" login "{\"login\":\"$(rep a 50000)\",\"senha\":\"demo123\"}"
+login_rej "login com byte nulo" login '{"login":"de\u0000mo","senha":"demo123"}'
+login_rej "login com byte nulo no fim" login '{"login":"demo\u0000","senha":"demo123"}'
+login_rej "login com quebra de linha" login '{"login":"de\nmo","senha":"demo123"}'
+req POST "$LG" --data-binary 'login=a%FFb&senha=x'
+confere "login: formulário com UTF-8 inválido -> 422" 422 "$CODE"
+campo "login: formulário com UTF-8 inválido: campo login" '"login" in d["campos"]' true
+req POST "$LG" --data-binary 'login=demo&senha[]=x'
+confere "login: formulário com senha array -> 422" 422 "$CODE"
+campo "login: formulário com senha array: campo senha" '"senha" in d["campos"]' true
+req POST "$LG" --data-binary 'login[a]=demo&senha=x'
+confere "login: formulário com login array -> 422" 422 "$CODE"
+req POST "$LG" --data-binary 'login=&senha='
+confere "login: formulário vazio -> 422" 422 "$CODE"
+campo "login: formulário vazio: login e senha" 'sorted(d["campos"].keys())' '["login", "senha"]'
+req GET /api/me.php
+confere "login: nenhuma rejeição criou sessão (me -> 401)" 401 "$CODE"
+login_401 "senha errada" '{"login":"demo","senha":"errada"}'
+login_401 "login inexistente" '{"login":"naoexiste","senha":"demo123"}'
+login_401 "senha com espaço no começo" '{"login":"demo","senha":" demo123"}'
+login_401 "login com 100 caracteres (limite)" "{\"login\":\"$(rep a 100)\",\"senha\":\"demo123\"}"
+login_401 "senha com 200 caracteres (limite)" "{\"login\":\"demo\",\"senha\":\"$(rep a 200)\"}"
+login_401 "login com acento e emoji" '{"login":"josé 😀","senha":"x"}'
+login_401 "login com aspas e SQL" "{\"login\":\"x' OR '1'='1\",\"senha\":\"x\"}"
+req GET /api/me.php
+confere "login: credenciais inválidas não criam sessão (me -> 401)" 401 "$CODE"
+req POST "$LG" -d 'login=demo&senha=demo123'
+confere "login: formulário urlencoded válido -> 200" 200 "$CODE"
+req POST /api/logout.php
+post_json "$LG" '{"login":"  demo  ","senha":"demo123"}'
+confere "login: login com espaços nas pontas é aparado -> 200" 200 "$CODE"
+campo "login: devolve ok:true" 'd["ok"]' true
+req GET /api/me.php
+confere "login: sessão criada após login válido (me -> 200)" 200 "$CODE"
+req POST /api/logout.php
+JAR="$JAR_ORIG"
+
+# parâmetros de URL inválidos: 422 também traz "campos"
+req GET "/api/acoes.php?id=abc"
+campo "422 de parâmetro (acoes ?id=abc) traz campos.id" '"id" in d["campos"]' true
+req GET "/api/resultado.php?oferta_id=abc"
+campo "422 de parâmetro (resultado) traz campos.oferta_id" '"oferta_id" in d["campos"]' true
+req GET "/api/historico.php"
+campo "422 de parâmetro (historico) traz campos.oferta_id" '"oferta_id" in d["campos"]' true
+req DELETE "$A?id=abc"
+campo "422 de parâmetro (DELETE) traz campos.id" '"id" in d["campos"]' true
+
+# log de erros do PHP: nenhuma linha nova (opcional: PHP_ERROR_LOG=caminho do error_log do servidor)
+if [ -n "${PHP_ERROR_LOG:-}" ]; then
+    DEPOIS=0; [ -f "$PHP_ERROR_LOG" ] && DEPOIS="$(wc -l <"$PHP_ERROR_LOG")"
+    confere "log do PHP sem warning/notice/erro durante a validação" "$PHP_LOG_ANTES" "$DEPOIS"
+else
+    echo "(PHP_ERROR_LOG não informado: log do PHP não conferido)"
+fi
 
 # ---------- e) comparação com o CSV ----------
 if [ -n "$CSV" ] && [ -r "$CSV" ]; then

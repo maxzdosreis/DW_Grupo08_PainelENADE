@@ -26,7 +26,7 @@ function para_float($valor)
 
 $ofertaId = ler_inteiro_query('oferta_id');
 if ($ofertaId === null || $ofertaId === false) {
-    responder_json(['ok' => false, 'erro' => 'Informe oferta_id como um número inteiro positivo.'], 422);
+    responder_422('Informe oferta_id como um número inteiro positivo.', ['oferta_id' => 'Informe um número inteiro positivo.']);
     exit;
 }
 
