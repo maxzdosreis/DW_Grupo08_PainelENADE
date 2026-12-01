@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "cd app/frontend && npm ci",
+  "buildCommand": "cd app/frontend && npm run build && rm -rf ../../dist && mkdir -p ../../dist/app && cp -r ../painel ../../dist/app/painel",
+  "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/", "destination": "/app/painel/", "permanent": false },
+    { "source": "/app", "destination": "/app/painel/", "permanent": false },
+    { "source": "/app/", "destination": "/app/painel/", "permanent": false },
+    { "source": "/app/painel", "destination": "/app/painel/", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/app/api/:path*", "destination": "https://RENDER_URL/app/api/:path*" },
+    { "source": "/app/uploads/:path*", "destination": "https://RENDER_URL/app/uploads/:path*" }
+  ]
+}

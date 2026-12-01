@@ -5,7 +5,12 @@ require_once __DIR__ . '/resposta.php';
 function iniciar_sessao()
 {
     if (session_status() !== PHP_SESSION_ACTIVE) {
+        // Secure quando a requisicao chegou por HTTPS (direto ou via proxy,
+        // ex.: Vercel -> Render). Em http local continua sem Secure.
+        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
         session_set_cookie_params([
+            'secure' => $https,
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
