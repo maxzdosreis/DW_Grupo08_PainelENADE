@@ -1,0 +1,6 @@
+# HTTPS automatico quando DOMAIN e um dominio publico com DNS apontando para este servidor.
+# Com DOMAIN=localhost o Caddy usa um certificado local (navegador/curl -k vao reclamar).
+{$DOMAIN:localhost} {
+    encode gzip
+    reverse_proxy app:80
+}

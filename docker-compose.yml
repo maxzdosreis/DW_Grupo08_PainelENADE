@@ -1,0 +1,87 @@
+# Painel ENADE - modo PRODUCAO/base. Extra opcional; a forma oficial de rodar e o XAMPP.
+# Local: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+name: painel-enade
+
+services:
+  app:
+    build:
+      context: .
+      target: prod
+    image: painel-enade-app:latest
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      DB_HOST: db
+      DB_NAME: ${DB_NAME:-painel_enade}
+      DB_USER: ${DB_USER:-painel}
+      DB_PASSWORD: ${DB_PASSWORD:-painel_dev}
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-painel_root_dev}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-0}
+    ports:
+      - "${HOST_BIND:-0.0.0.0}:${HOST_PORT:-8080}:80"
+    volumes:
+      - uploads:/var/www/html/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "[ \"$$(curl -s -o /dev/null -w '%{http_code}' http://localhost/app/painel/)\" = \"200\" ]"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: mysql:8.0
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      LANG: C.UTF-8
+      MYSQL_DATABASE: ${DB_NAME:-painel_enade}
+      MYSQL_USER: ${DB_USER:-painel}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-painel_dev}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-painel_root_dev}
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./banco/estrutura.sql:/docker-entrypoint-initdb.d/01_estrutura.sql:ro
+      - ./banco/dados_iniciais.sql:/docker-entrypoint-initdb.d/02_dados_iniciais.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+
+  phpmyadmin:
+    image: phpmyadmin:5
+    profiles: ["tools"]
+    environment:
+      PMA_HOST: db
+    ports:
+      - "${HOST_BIND:-0.0.0.0}:${PMA_PORT:-8081}:80"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  proxy:
+    image: caddy:2
+    profiles: ["proxy"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  dbdata:
+  uploads:
+  caddy_data:
+  caddy_config:
