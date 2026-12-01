@@ -59,3 +59,8 @@ O `Content-Type` vem do Apache do Render e é repassado pelo rewrite.
 - **API chamada em `/api` (404)**: abriu `/app/painel` sem barra final; o redirect do `vercel.json`
   corrige, mas verifique se o deploy está atualizado.
 - **Anexo novo sumiu**: disco efêmero do Render (item 4).
+
+## 7. 502 no login
+`502 Bad Gateway` em `/app/api/*` = o rewrite aponta para um host inexistente (`RENDER_URL` nao trocado
+no `vercel.json`). Depois de trocar, se vier `500`, veja os logs do Render. Para TiDB Cloud defina no Render:
+`DB_HOST`, `DB_PORT=4000`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL=1`, `SESSION_COOKIE_SECURE=1`.
