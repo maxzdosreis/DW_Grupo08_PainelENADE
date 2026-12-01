@@ -1,0 +1,108 @@
+{
+  "grupo": "08",
+  "integrantes_esperados": 1,
+  "disciplina": "Desenvolvimento para Web",
+  "semestre": "2026/2",
+  "professor": "Luis Antonio Leite Francisco da Costa",
+  "instituicao": "Unilasalle",
+  "projeto": "Painel ENADE: Gestão por Indicadores (Projeto Final G2)",
+  "recorte": "R09, Direito e Gestão Pública (Direito, Bacharelado, Presencial; Tecnologia em Gestão Pública, Tecnológico, EaD)",
+  "data": "01/12/2026",
+  "integrantes": [
+    {
+      "nome": "Max Zimmermann dos Reis",
+      "tarefas": [
+        {
+          "bloco": "Base do projeto e banco de dados",
+          "itens": [
+            "Criar a pasta DW_Grupo08_PainelENADE/ com app/, banco/, docs/ e README.md",
+            "Definir o ambiente comum (XAMPP, versão do PHP, MySQL) e o nome do banco",
+            "Criar o estrutura.sql com as tabelas usuario, oferta, resultado e acao",
+            "Gerar o dados_iniciais.sql a partir do R09_enade_2015_2025.csv (22 registros, 2 ofertas, 11 anos cada), guardando origem_dado",
+            "Inserir o usuário de demonstração e uma ação de exemplo com anexo",
+            "Conexão PDO, login.php e logout.php com sessão",
+            "Criar o projeto React com Vite e a tela de login chamando o PHP"
+          ]
+        },
+        {
+          "bloco": "Backend do painel",
+          "itens": [
+            "Endpoint de ofertas e edições disponíveis",
+            "Endpoint de resultado por oferta e edição, com participação calculada (participantes ÷ inscritos × 100)",
+            "Endpoint do histórico de todas as edições da oferta",
+            "Responder claramente quando não houver resultado"
+          ]
+        },
+        {
+          "bloco": "Frontend do painel",
+          "itens": [
+            "Filtros de oferta e edição que recarregam a consulta",
+            "Cards de conceito ENADE, conceito contínuo e participação",
+            "Tabela do histórico (informar série limitada quando houver uma só edição)",
+            "Barras de Formação Geral e Componente Específico",
+            "Ponto forte e ponto de atenção",
+            "Mensagem \"Sem dados para esta oferta/edição\"",
+            "Mostrar a origem do dado (oficial ou simulado) na tela"
+          ]
+        },
+        {
+          "bloco": "CRUD de ações no PHP",
+          "itens": [
+            "Listar e visualizar ações da oferta",
+            "Cadastrar e editar ação (título, descrição, situação, responsável, prazo)",
+            "Excluir ação",
+            "Validar campos obrigatórios no servidor"
+          ]
+        },
+        {
+          "bloco": "Upload de anexos e telas do CRUD",
+          "itens": [
+            "Upload opcional de PDF, PNG, JPG ou JPEG até 2 MB, com nome único em app/uploads/",
+            "Gravar no banco o nome original e o caminho armazenado",
+            "Na edição: manter, substituir ou remover o anexo",
+            "Decidir se a exclusão da ação apaga o arquivo físico e registrar no README",
+            "Telas do CRUD em React, com confirmação de exclusão e link do anexo",
+            "Mensagens claras de sucesso e de erro"
+          ]
+        },
+        {
+          "bloco": "Integração e testes",
+          "itens": [
+            "Rodar o build do React e copiar o resultado para app/",
+            "Testar o fluxo: login, filtros, painel, CRUD com anexo, logout",
+            "Testar em largura reduzida (celular)",
+            "Escrever as 2 observações sobre os indicadores do R09",
+            "Corrigir bugs encontrados"
+          ]
+        },
+        {
+          "bloco": "Documentação e pacote de entrega",
+          "itens": [
+            "README: tecnologias, instalação, banco, usuário demo, execução, limitações",
+            "docs/contribuicoes.pdf com as tarefas de cada integrante (máx. 2 páginas)",
+            "Conferir que não há caminhos absolutos nem credenciais reais no código",
+            "Gerar DW_Grupo08_PainelENADE.zip e testar em outra pasta ou máquina seguindo só o README",
+            "Ensaiar a apresentação de 8 minutos"
+          ]
+        },
+        {
+          "bloco": "Entrega final",
+          "itens": [
+            "Revisão final e envio do zip",
+            "Projeto aberto e pronto antes do horário do grupo"
+          ]
+        }
+      ]
+    }
+  ],
+  "atividades_todos": [],
+  "resumo": [
+    "Login e logout com sessão em PHP (usuário de demonstração, cookie HttpOnly).",
+    "Painel com filtros de oferta e de edição, cards de indicadores, histórico em tabela, desempenho em barras, ponto forte e ponto de atenção para as 2 ofertas do R09.",
+    "22 resultados no recorte: 4 oficiais do Inep e 18 simulados para fins didáticos, identificados na tela e no banco.",
+    "CRUD de ações de acompanhamento com upload opcional de anexo (PDF, PNG, JPG e JPEG, até 2 MB).",
+    "Banco SQL com estrutura (banco/estrutura.sql) e dados iniciais (banco/dados_iniciais.sql).",
+    "README com instalação, configuração do banco e execução no XAMPP."
+  ],
+  "observacao_final": ""
+}
