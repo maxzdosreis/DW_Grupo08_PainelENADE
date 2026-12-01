@@ -11,7 +11,7 @@
     { "source": "/app/painel", "destination": "/app/painel/", "permanent": false }
   ],
   "rewrites": [
-    { "source": "/app/api/:path*", "destination": "https://RENDER_URL/app/api/:path*" },
-    { "source": "/app/uploads/:path*", "destination": "https://RENDER_URL/app/uploads/:path*" }
+    { "source": "/app/api/:path*", "destination": "https://dw-grupo08-painelenade.onrender.com/app/api/:path*" },
+    { "source": "/app/uploads/:path*", "destination": "https://dw-grupo08-painelenade.onrender.com/app/uploads/:path*" }
   ]
 }

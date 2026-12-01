@@ -8,6 +8,8 @@ if [ "$APP_ENV" = "production" ]; then
     erro=0
     for v in DB_PASSWORD DB_ROOT_PASSWORD; do
         eval "valor=\${$v:-}"
+        # DB_ROOT_PASSWORD so existe com MySQL local; em banco externo (TiDB) pode faltar.
+        if [ "$v" = "DB_ROOT_PASSWORD" ] && [ -z "$valor" ]; then continue; fi
         case "$valor" in
             ""|painel_dev|painel_root_dev|TROQUE_ESTA_SENHA)
                 echo "[painel] ERRO: $v esta vazia ou usa um valor padrao/de exemplo. Defina uma senha propria no .env." >&2
