@@ -1,0 +1,36 @@
+# Modo LOCAL (desenvolvimento/demonstracao). Usar junto com o docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#   (com recarga ao vivo do front: acrescente --profile dev)
+services:
+  app:
+    build:
+      target: dev
+    image: painel-enade-app:dev
+    environment:
+      APP_ENV: local
+    volumes:
+      - ./app:/var/www/html/app
+      - ./app/uploads:/var/www/html/app/uploads
+      - ./docker/config.docker.php:/var/www/html/app/config/config.php:ro
+
+  db:
+    ports:
+      - "127.0.0.1:3307:3306"
+
+  frontend-dev:
+    image: node:20-alpine
+    profiles: ["dev"]
+    working_dir: /work/app/frontend
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_PROXY_TARGET: http://app/app/api
+    volumes:
+      - ./app/frontend:/work/app/frontend
+      - frontend_node_modules:/work/app/frontend/node_modules
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
+    depends_on:
+      - app
+
+volumes:
+  frontend_node_modules:

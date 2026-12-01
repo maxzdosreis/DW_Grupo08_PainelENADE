@@ -140,6 +140,67 @@ npm run dev
 
 O Vite encaminha `/api` e `/uploads` para `http://localhost:8080` (para outro destino, copie `.env.development.example` para `.env.development` e ajuste `VITE_PROXY_TARGET`).
 
+## Execução com Docker (opcional)
+
+> O Docker é um **extra**. A forma oficial de executar o projeto é o XAMPP (seções 4 e 5); nada aqui altera aquele fluxo nem o código da aplicação.
+
+**Pré-requisitos:** Docker Desktop (ou Docker Engine) com o plugin Compose (`docker compose version`).
+
+### Modo local (desenvolver e demonstrar)
+
+Funciona sem `.env` (senhas de desenvolvimento). Na raiz do projeto:
+
+```
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
+- Aplicação: http://localhost:8080/app/ (redireciona para `/app/painel/`); login `demo` / `demo123`.
+- O código de `app/` é montado no container: alterações em PHP aparecem sem rebuild. Os anexos ficam na pasta `app/uploads/` do próprio projeto.
+- Banco acessível às ferramentas do host em `127.0.0.1:3307` (usuário `painel`, senha `painel_dev`).
+- Para mudar portas ou senhas: `copy .env.example .env` (PowerShell) e edite.
+- **Front-end com recarga ao vivo** (profile `dev`): acrescente `--profile dev` ao comando acima e acesse http://localhost:5173/ (o Vite encaminha `/api` e `/uploads` ao backend do container).
+- **phpMyAdmin** (profile `tools`): `docker compose --profile tools up -d phpmyadmin` e acesse http://localhost:8081/ (servidor `db`).
+- Testes de endpoints contra o container: `bash scripts/testar_endpoints.sh http://localhost:8080/app` (as verificações que leem o banco e `app/uploads/` pelo host exigem o `config.php` do XAMPP e não se aplicam ao container).
+- Logs: `docker compose logs -f`. Parar: `docker compose down`.
+- Recomeçar do zero: `docker compose down -v`. **Atenção:** apaga o banco e os anexos dos volumes (no modo local os anexos ficam na pasta do projeto e não são apagados).
+
+Atalhos opcionais existem no `Makefile` (`make local`, `make prod`, `make logs`...); no Windows use os comandos acima.
+
+### Modo produção
+
+1. `copy .env.production.example .env` e **troque** `DB_PASSWORD` e `DB_ROOT_PASSWORD` (o valor `TROQUE_ESTA_SENHA` e as senhas de desenvolvimento são recusados).
+2. `docker compose up -d --build`
+3. `docker compose ps` deve mostrar `db` e `app` como `healthy`. Com `APP_ENV=production` e senhas padrão, o container `app` **recusa iniciar** (veja `docker compose logs app`).
+
+A imagem é imutável (código e front-end compilado dentro dela, sem bind mounts). Cabeçalhos de segurança, `ServerTokens Prod` e `expose_php=Off` já vêm configurados; `app/includes/` e `app/config/` não são servidos.
+
+### HTTPS com proxy reverso (profile `proxy`)
+
+Defina `DOMAIN` (domínio público com DNS apontando para o servidor), `SESSION_COOKIE_SECURE=1` e `HOST_BIND=127.0.0.1` no `.env`, e suba:
+
+```
+docker compose --profile proxy up -d --build
+```
+
+O Caddy abre as portas 80 e 443 e obtém o certificado automaticamente. Com `DOMAIN=localhost` usa um certificado local (o navegador avisa; `curl -k`).
+
+### Persistência, backup e atualização
+
+- Volumes nomeados: `dbdata` (banco) e `uploads` (anexos). `down` e `up` preservam os dados.
+- Na primeira criação o volume `uploads` é populado com os anexos demo da imagem.
+- **Os arquivos `banco/*.sql` só são carregados na primeira criação do volume `dbdata`.** Para recarregá-los é preciso `docker compose down -v` (apaga os dados).
+- Backup do banco: `docker compose exec -T db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --databases painel_enade' > backup_banco.sql`
+- Restauração do banco: `docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < backup_banco.sql`
+- Backup dos anexos: `docker compose exec -T app tar czf - -C /var/www/html/app uploads > backup_uploads.tar.gz`
+- Restauração dos anexos: `docker compose exec -T app tar xzf - -C /var/www/html/app < backup_uploads.tar.gz`
+- Atualizar sem perder dados (após `git pull` ou mudança no código): `docker compose up -d --build` (os volumes são mantidos).
+
+### Publicação em um servidor
+
+Roteiro genérico para uma máquina Linux com Docker e Compose: copiar o projeto, criar o `.env` a partir de `.env.production.example` com senhas fortes e o `DOMAIN`, apontar o DNS para a máquina, liberar as portas 80 e 443 e rodar `docker compose --profile proxy up -d --build`.
+
+**Ressalvas:** isso **não foi testado em um servidor real**. A aplicação é didática: há um único usuário de demonstração (`demo` / `demo123`) e não há proteção contra CSRF. Antes de expor na internet, troque a senha do usuário `demo` ou remova-o. Para trocar: gere o hash com `docker compose exec app php -r 'echo password_hash("NOVA_SENHA", PASSWORD_DEFAULT);'` e aplique-o com `UPDATE usuario SET senha = '<hash>' WHERE login = 'demo';` (pelo `mysql` do container `db`).
+
 ## 6. Usuário de demonstração
 
 | Campo | Valor |
@@ -197,11 +258,15 @@ Na tela, cada edição mostra um selo e um aviso de origem. Os valores marcados 
 - Não há biblioteca de gráficos: o desempenho é mostrado com barras e tabelas.
 - O upload aceita apenas PDF, PNG, JPG e JPEG de até 2 MB. A validação confere extensão, tamanho e, quando a extensão `fileinfo` está habilitada, o tipo do conteúdo; não há verificação de vírus nem análise avançada do arquivo.
 - O `.htaccess` de `app/uploads/` só tem efeito no Apache; no servidor embutido do PHP (`php -S`) a pasta não fica protegida.
+- O uso com Docker é um extra e a publicação em servidor real não foi testada; no container, `app/includes/` e `app/config/` são protegidos pela configuração do Apache do container (`docker/apache.conf`), não por `.htaccess`.
 
 ## 9. Estrutura do projeto
 
 ```
 README.md                    Este arquivo
+Dockerfile, docker-compose.yml, docker-compose.dev.yml   Execução opcional com Docker (local e produção)
+.env.example, .env.production.example, .dockerignore, .gitattributes, Makefile   Apoio ao Docker
+docker/                      apache.conf, php.ini, entrypoint.sh, config.docker.php e Caddyfile usados nos containers
 app/                         Aplicação (é o que o servidor web serve)
   api/                       Endpoints JSON em PHP: login, logout, me, ofertas, resultado, historico, acoes
   includes/                  Código PHP compartilhado: conexão PDO (db.php), sessão (auth.php), validações, upload, repositório de ações
